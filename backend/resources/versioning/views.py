@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from access_control.permissions import (
     verifier_consultation_module,
     verifier_depot_module,
+    verifier_publication,
     verifier_statistiques_module,
 )
 from uploads.models import Resource
@@ -32,6 +33,7 @@ class ResourceVersionListCreateView(APIView):
     def get(self, request, pk):
         resource = get_object_or_404(Resource.objects.select_related("module"), pk=pk)
         verifier_consultation_module(request.user, resource.module)
+        verifier_publication(request.user, resource)  # 403 si publication planifiée
 
         versions = resource.versions.select_related("uploaded_by")
         return Response(
@@ -43,11 +45,18 @@ class ResourceVersionListCreateView(APIView):
     def post(self, request, pk):
         resource = get_object_or_404(Resource.objects.select_related("module"), pk=pk)
         verifier_depot_module(request.user, resource.module)  # 403 pour un étudiant (A1)
+        verifier_publication(request.user, resource)  # 403 si publication planifiée
 
         serializer = ResourceVersionUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        donnees = serializer.validated_data
 
-        version = creer_version(resource, serializer.validated_data["fichier"], request.user)
+        version = creer_version(
+            resource,
+            donnees["fichier"],
+            request.user,
+            note_version=donnees.get("note_version", ""),
+        )
         return Response(
             ResourceVersionSerializer(version, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -71,6 +80,7 @@ class ResourceVersionDownloadView(APIView):
         )
         # Même règle que la consultation : 403 si A1 non inscrit au module.
         verifier_consultation_module(request.user, version.resource.module)
+        verifier_publication(request.user, version.resource)  # 403 si non publiée
 
         if not version.fichier:
             raise Http404("Fichier introuvable.")
@@ -89,9 +99,14 @@ class ResourceVersionDownloadView(APIView):
         content_type = (
             mimetypes.guess_type(version.nom_original)[0] or "application/octet-stream"
         )
+        # ?inline=true : aperçu dans le navigateur, toujours via le même endpoint protégé.
+        inline = str(request.query_params.get("inline", "")).strip().lower() in {
+            "true",
+            "1",
+        }
         reponse = FileResponse(
             stockage.open(version.fichier.name, "rb"),
-            as_attachment=True,
+            as_attachment=not inline,
             filename=version.nom_original,
             content_type=content_type,
         )

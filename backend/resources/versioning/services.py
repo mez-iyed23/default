@@ -11,7 +11,9 @@ from .models import ResourceVersion
 
 
 @transaction.atomic
-def creer_version(resource: Resource, fichier, uploaded_by) -> ResourceVersion:
+def creer_version(
+    resource: Resource, fichier, uploaded_by, note_version: str = ""
+) -> ResourceVersion:
     """Ajoute une version figée ; les fichiers déjà déposés restent intacts."""
     validate_resource_file(fichier)
 
@@ -26,6 +28,7 @@ def creer_version(resource: Resource, fichier, uploaded_by) -> ResourceVersion:
         taille=fichier.size,
         extension=get_extension(fichier.name),
         uploaded_by=uploaded_by,
+        note_version=(note_version or "").strip(),
     )
     version.save()
     return version

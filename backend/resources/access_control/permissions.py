@@ -20,6 +20,7 @@ MESSAGE_STATISTIQUES_RESERVEES = (
 MESSAGE_EPINGLAGE_RESERVE = (
     "Accès refusé : seul un enseignant (A2) peut épingler une ressource."
 )
+MESSAGE_RESSOURCE_NON_DISPONIBLE = "Cette ressource n'est pas encore disponible."
 
 
 def roles_utilisateur(user) -> set[str]:
@@ -91,6 +92,15 @@ def verifier_consultation_module(user, module):
 def verifier_depot_module(user, module):
     if not peut_deposer_dans_module(user, module):
         raise PermissionDenied(MESSAGE_RESERVE_ENSEIGNANT)
+
+
+def verifier_publication(user, resource):
+    """Publication planifiée : les A1 ne voient pas une ressource avant sa date."""
+    if est_enseignant_ou_staff(user):
+        return
+    if getattr(resource, "est_publie", True):
+        return
+    raise PermissionDenied(MESSAGE_RESSOURCE_NON_DISPONIBLE)
 
 
 def verifier_epinglage(user):

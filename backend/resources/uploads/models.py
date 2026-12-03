@@ -2,6 +2,7 @@
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from organization.models import Module, ResourceCategory, TimeStampedModel
 
@@ -34,6 +35,15 @@ class Resource(TimeStampedModel):
         default=False,
         help_text="Les ressources épinglées apparaissent en tête de liste.",
     )
+    disponible_a_partir_de = models.DateTimeField(
+        "disponible à partir du",
+        null=True,
+        blank=True,
+        default=None,
+        help_text=(
+            "Vide : visible immédiatement. Sinon, publication planifiée à cette date."
+        ),
+    )
 
     class Meta:
         # Les ressources épinglées d'abord, puis les plus récentes.
@@ -55,3 +65,11 @@ class Resource(TimeStampedModel):
     @property
     def nombre_versions(self) -> int:
         return self.versions.count()
+
+    @property
+    def est_publie(self) -> bool:
+        """Vrai dès que la ressource est visible (publication immédiate ou passée)."""
+        return (
+            self.disponible_a_partir_de is None
+            or self.disponible_a_partir_de <= timezone.now()
+        )

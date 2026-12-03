@@ -377,3 +377,149 @@ class EpinglageRessourceTests(APITestCase):
         )
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("epingle", reponse.data)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class PublicationPlanifieeTests(APITestCase):
+    """Publication planifiée : une ressource à venir reste invisible pour les A1."""
+
+    MESSAGE = "Cette ressource n'est pas encore disponible."
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.enseignant = User.objects.create_user("prof", password="motdepasse")
+        UserRole.objects.create(user=cls.enseignant, role=Role.ENSEIGNANT)
+
+        cls.etudiant = User.objects.create_user("lina", password="motdepasse")
+        cls.etudiant_non_inscrit = User.objects.create_user("sami", password="motdepasse")
+        for etudiant in (cls.etudiant, cls.etudiant_non_inscrit):
+            UserRole.objects.create(user=etudiant, role=Role.ETUDIANT)
+
+        specialite = Specialite.objects.create(code="GL", nom="Génie logiciel")
+        niveau = Niveau.objects.create(specialite=specialite, code="L3", nom="Licence 3")
+        cls.module = Module.objects.create(
+            niveau=niveau, code="GL301", nom="Architecture logicielle"
+        )
+        cls.categorie = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+
+        groupe = ModuleGroup.objects.create(module=cls.module, nom="Groupe 1")
+        Enrollment.objects.create(etudiant=cls.etudiant, groupe=groupe)
+
+    def setUp(self):
+        self.client.force_authenticate(self.enseignant)
+
+    def _futur(self):
+        return (timezone.now() + timedelta(days=2)).isoformat()
+
+    def _deposer(self, disponible_a_partir_de=None, titre="Chapitre planifié"):
+        donnees = {
+            "titre": titre,
+            "module": self.module.pk,
+            "categorie": self.categorie.pk,
+            "fichier": fichier("cours.pdf"),
+        }
+        if disponible_a_partir_de is not None:
+            donnees["disponible_a_partir_de"] = disponible_a_partir_de
+        return self.client.post("/api/resources/upload/", donnees, format="multipart")
+
+    def test_publication_immediate_par_defaut(self):
+        depot = self._deposer(titre="Chapitre 1")
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertIsNone(depot.data["disponible_a_partir_de"])
+        self.assertIs(depot.data["est_publie"], True)
+
+        self.client.force_authenticate(self.etudiant)
+        liste = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual([item["id"] for item in liste.data], [depot.data["id"]])
+
+    def test_date_planifiee_est_acceptee_et_non_publiee(self):
+        date = self._futur()
+        depot = self._deposer(disponible_a_partir_de=date)
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertIsNotNone(depot.data["disponible_a_partir_de"])
+        self.assertIs(depot.data["est_publie"], False)
+
+    def test_ressource_planifiee_masquee_dans_la_liste_etudiant(self):
+        planifiee = self._deposer(disponible_a_partir_de=self._futur()).data["id"]
+        publiee = self._deposer(titre="Chapitre publié").data["id"]
+
+        self.client.force_authenticate(self.etudiant)
+        liste = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual(liste.status_code, 200)
+        self.assertEqual([item["id"] for item in liste.data], [publiee])
+        self.assertNotIn(planifiee, [item["id"] for item in liste.data])
+
+    def test_enseignant_voit_les_ressources_planifiees(self):
+        planifiee = self._deposer(disponible_a_partir_de=self._futur()).data["id"]
+
+        liste = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual([item["id"] for item in liste.data], [planifiee])
+        self.assertIs(liste.data[0]["est_publie"], False)
+
+        detail = self.client.get(f"/api/resources/{planifiee}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIs(detail.data["est_publie"], False)
+        self.assertEqual(self.client.get(f"/api/resources/{planifiee}/versions/").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/resources/{planifiee}/versions/1/download/"
+            ).status_code,
+            200,
+        )
+
+    def test_etudiant_inscrit_refuse_avant_la_date(self):
+        planifiee = self._deposer(disponible_a_partir_de=self._futur()).data["id"]
+        self.client.force_authenticate(self.etudiant)
+
+        detail = self.client.get(f"/api/resources/{planifiee}/")
+        self.assertEqual(detail.status_code, 403)
+        self.assertEqual(str(detail.data["detail"]), self.MESSAGE)
+
+        versions = self.client.get(f"/api/resources/{planifiee}/versions/")
+        self.assertEqual(versions.status_code, 403)
+        self.assertEqual(str(versions.data["detail"]), self.MESSAGE)
+
+        telechargement = self.client.get(
+            f"/api/resources/{planifiee}/versions/1/download/"
+        )
+        self.assertEqual(telechargement.status_code, 403)
+        self.assertEqual(str(telechargement.data["detail"]), self.MESSAGE)
+
+    def test_etudiant_non_inscrit_reste_refuse_avant_la_date(self):
+        planifiee = self._deposer(disponible_a_partir_de=self._futur()).data["id"]
+        self.client.force_authenticate(self.etudiant_non_inscrit)
+
+        detail = self.client.get(f"/api/resources/{planifiee}/")
+        self.assertEqual(detail.status_code, 403)
+        self.assertNotEqual(str(detail.data["detail"]), self.MESSAGE)
+
+    def test_ressource_devient_visible_une_fois_la_date_passee(self):
+        planifiee = self._deposer(disponible_a_partir_de=self._futur()).data["id"]
+        Resource.objects.filter(pk=planifiee).update(
+            disponible_a_partir_de=timezone.now() - timedelta(minutes=1)
+        )
+
+        self.client.force_authenticate(self.etudiant)
+        liste = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual([item["id"] for item in liste.data], [planifiee])
+        self.assertIs(liste.data[0]["est_publie"], True)
+
+        detail = self.client.get(f"/api/resources/{planifiee}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(self.client.get(f"/api/resources/{planifiee}/versions/").status_code, 200)
+        self.assertEqual(
+            self.client.get(
+                f"/api/resources/{planifiee}/versions/1/download/"
+            ).status_code,
+            200,
+        )
+
+    def test_date_passee_a_la_creation_est_immediatement_visible(self):
+        date = (timezone.now() - timedelta(hours=1)).isoformat()
+        depot = self._deposer(disponible_a_partir_de=date)
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertIs(depot.data["est_publie"], True)
+
+        self.client.force_authenticate(self.etudiant)
+        liste = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual([item["id"] for item in liste.data], [depot.data["id"]])

@@ -1,6 +1,8 @@
 """Dépôt et consultation des ressources (R-01, R-03)."""
 
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -13,6 +15,7 @@ from access_control.permissions import (
     verifier_consultation_module,
     verifier_depot_module,
     verifier_epinglage,
+    verifier_publication,
 )
 from organization.models import Module
 from versioning.services import creer_version
@@ -76,6 +79,12 @@ class ResourceListView(APIView):
         epingle = request.query_params.get("epingle")
         if epingle is not None and epingle.strip() != "":
             ressources = ressources.filter(est_epingle=filtre_epingle(epingle))
+        if not est_enseignant_ou_staff(request.user):
+            # Publication planifiée : les A1 ne voient pas les ressources à venir.
+            ressources = ressources.filter(
+                Q(disponible_a_partir_de__isnull=True)
+                | Q(disponible_a_partir_de__lte=timezone.now())
+            )
         ressources = list(ressources)
 
         return Response(
@@ -106,8 +115,14 @@ class ResourceUploadView(APIView):
             categorie=donnees["categorie"],
             uploaded_by=request.user,
             est_epingle=donnees.get("est_epingle", False),
+            disponible_a_partir_de=donnees.get("disponible_a_partir_de"),
         )
-        creer_version(resource, donnees["fichier"], request.user)
+        creer_version(
+            resource,
+            donnees["fichier"],
+            request.user,
+            note_version=donnees.get("note_version", ""),
+        )
 
         return Response(
             ResourceSerializer(
@@ -157,6 +172,7 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("module", "categorie", "uploaded_by"), pk=pk
         )
         verifier_consultation_module(request.user, resource.module)
+        verifier_publication(request.user, resource)  # 403 si publication planifiée
         return Response(
             ResourceSerializer(
                 resource, context=contexte_ressource(request, [resource])

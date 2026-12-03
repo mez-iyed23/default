@@ -1,12 +1,14 @@
 import atexit
 import shutil
 import tempfile
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
@@ -389,3 +391,176 @@ class StatistiquesConsultationTests(APITestCase):
 
         self.assertEqual(len(self.client.get("/api/resources/", {"module": self.module.pk}).data), 3)
         self.assertEqual(compter_requetes(), une_ressource)
+
+
+class _BaseRessourcesTests(APITestCase):
+    """Fixtures communes : enseignant, étudiant inscrit, module et catégorie."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.enseignant = User.objects.create_user("prof", password="motdepasse")
+        UserRole.objects.create(user=cls.enseignant, role=Role.ENSEIGNANT)
+
+        cls.etudiant = User.objects.create_user("lina", password="motdepasse")
+        cls.etudiant_non_inscrit = User.objects.create_user("sami", password="motdepasse")
+        for etudiant in (cls.etudiant, cls.etudiant_non_inscrit):
+            UserRole.objects.create(user=etudiant, role=Role.ETUDIANT)
+
+        specialite = Specialite.objects.create(code="GL", nom="Génie logiciel")
+        niveau = Niveau.objects.create(specialite=specialite, code="L3", nom="Licence 3")
+        cls.module = Module.objects.create(
+            niveau=niveau, code="GL301", nom="Architecture logicielle"
+        )
+        cls.categorie = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+
+        groupe = ModuleGroup.objects.create(module=cls.module, nom="Groupe 1")
+        Enrollment.objects.create(etudiant=cls.etudiant, groupe=groupe)
+
+    def setUp(self):
+        self.client.force_authenticate(self.enseignant)
+
+    def _deposer(self, note_version=None, nom_fichier="cours.pdf", **extra):
+        donnees = {
+            "titre": "Chapitre 1",
+            "module": self.module.pk,
+            "categorie": self.categorie.pk,
+            "fichier": SimpleUploadedFile(nom_fichier, b"%PDF-1.4 contenu"),
+        }
+        if note_version is not None:
+            donnees["note_version"] = note_version
+        donnees.update(extra)
+        return self.client.post("/api/resources/upload/", donnees, format="multipart")
+
+    def _nouvelle_version(self, resource_id, note_version=None, nom_fichier="cours.pdf"):
+        donnees = {"fichier": SimpleUploadedFile(nom_fichier, b"%PDF-1.4 v2")}
+        if note_version is not None:
+            donnees["note_version"] = note_version
+        return self.client.post(
+            f"/api/resources/{resource_id}/versions/", donnees, format="multipart"
+        )
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class NotesDeVersionTests(_BaseRessourcesTests):
+    """Chaque version expose la note décrivant ce qui a changé."""
+
+    def test_note_enregistree_sur_la_premiere_version(self):
+        depot = self._deposer(note_version="Version initiale du cours")
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertEqual(depot.data["version_actuelle"]["note_version"], "Version initiale du cours")
+
+        version = Resource.objects.get(pk=depot.data["id"]).version_actuelle
+        self.assertEqual(version.note_version, "Version initiale du cours")
+
+    def test_note_vide_par_defaut(self):
+        depot = self._deposer()
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertEqual(depot.data["version_actuelle"]["note_version"], "")
+
+    def test_note_enregistree_sur_les_versions_suivantes(self):
+        resource_id = self._deposer(note_version="Version initiale").data["id"]
+
+        seconde = self._nouvelle_version(resource_id, note_version="Corrections de typographie")
+        self.assertEqual(seconde.status_code, 201, seconde.data)
+        self.assertEqual(seconde.data["version_number"], 2)
+        self.assertEqual(seconde.data["note_version"], "Corrections de typographie")
+
+        troisieme = self._nouvelle_version(resource_id)
+        self.assertEqual(troisieme.status_code, 201, troisieme.data)
+        self.assertEqual(troisieme.data["note_version"], "")
+
+        historique = self.client.get(f"/api/resources/{resource_id}/versions/")
+        self.assertEqual(historique.status_code, 200)
+        self.assertEqual(
+            [(item["version_number"], item["note_version"]) for item in historique.data],
+            [(3, ""), (2, "Corrections de typographie"), (1, "Version initiale")],
+        )
+
+    def test_note_visible_dans_le_detail_de_la_ressource(self):
+        resource_id = self._deposer(note_version="Version initiale").data["id"]
+        self._nouvelle_version(resource_id, note_version="Ajout des schémas")
+
+        detail = self.client.get(f"/api/resources/{resource_id}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.data["version_actuelle"]["note_version"], "Ajout des schémas")
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class ApercuEnLigneTests(_BaseRessourcesTests):
+    """?inline=true ouvre l'aperçu sans jamais exposer /media/ ni contourner le RBAC."""
+
+    def _url(self, resource_id, version=1):
+        return f"/api/resources/{resource_id}/versions/{version}/download/"
+
+    def test_apercu_inline_enseignant(self):
+        resource_id = self._deposer(note_version="v1").data["id"]
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "true"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(reponse["Content-Disposition"].startswith("inline"))
+        self.assertEqual(reponse["Content-Type"], "application/pdf")
+        self.assertEqual(reponse["Cache-Control"], "private, no-store")
+        self.assertEqual(b"".join(reponse.streaming_content), b"%PDF-1.4 contenu")
+
+    def test_telechargement_par_defaut_reste_en_piece_jointe(self):
+        resource_id = self._deposer().data["id"]
+
+        reponse = self.client.get(self._url(resource_id))
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(reponse["Content-Disposition"].startswith("attachment"))
+
+    def test_inline_egal_a_1_est_accepte(self):
+        resource_id = self._deposer().data["id"]
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "1"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(reponse["Content-Disposition"].startswith("inline"))
+
+    def test_inline_valeur_non_vraie_reste_en_piece_jointe(self):
+        resource_id = self._deposer().data["id"]
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "false"})
+        self.assertTrue(reponse["Content-Disposition"].startswith("attachment"))
+
+    def test_apercu_inline_type_mime_video(self):
+        resource_id = self._deposer(nom_fichier="video.mp4").data["id"]
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "true"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse["Content-Type"], "video/mp4")
+        self.assertTrue(reponse["Content-Disposition"].startswith("inline"))
+
+    def test_etudiant_inscrit_peut_ouvrir_l_apercu(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.etudiant)
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "true"})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertTrue(reponse["Content-Disposition"].startswith("inline"))
+
+    def test_etudiant_non_inscrit_refuse_meme_en_inline(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.etudiant_non_inscrit)
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "true"})
+        self.assertEqual(reponse.status_code, 403)
+
+    def test_etudiant_refuse_si_ressource_planifiee(self):
+        date = (timezone.now() + timedelta(days=3)).isoformat()
+        resource_id = self._deposer(disponible_a_partir_de=date).data["id"]
+        self.client.force_authenticate(self.etudiant)
+
+        reponse = self.client.get(self._url(resource_id), {"inline": "true"})
+        self.assertEqual(reponse.status_code, 403)
+        self.assertEqual(str(reponse.data["detail"]), "Cette ressource n'est pas encore disponible.")
+
+    def test_apercu_url_pointe_vers_le_meme_endpoint_protege(self):
+        resource_id = self._deposer().data["id"]
+
+        historique = self.client.get(f"/api/resources/{resource_id}/versions/")
+        self.assertEqual(historique.status_code, 200)
+        version = historique.data[0]
+        self.assertIn("/api/resources/", version["apercu_url"])
+        self.assertNotIn("/media/", version["apercu_url"])
+        self.assertTrue(version["apercu_url"].endswith("?inline=true"))
+        self.assertEqual(version["apercu_url"], f"{version['fichier_url']}?inline=true")

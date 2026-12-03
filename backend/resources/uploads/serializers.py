@@ -14,6 +14,7 @@ class ResourceSerializer(serializers.ModelSerializer):
     uploaded_by_nom = serializers.CharField(source="uploaded_by.username", read_only=True)
     version_actuelle = serializers.SerializerMethodField()
     nombre_versions = serializers.IntegerField(read_only=True)
+    est_publie = serializers.BooleanField(read_only=True)
     statistiques = serializers.SerializerMethodField()
 
     class Meta:
@@ -30,6 +31,8 @@ class ResourceSerializer(serializers.ModelSerializer):
             "categorie_nom",
             "uploaded_by_nom",
             "est_epingle",
+            "disponible_a_partir_de",
+            "est_publie",
             "version_actuelle",
             "nombre_versions",
             "statistiques",
@@ -76,6 +79,12 @@ class ResourceUploadSerializer(serializers.Serializer):
     categorie = serializers.PrimaryKeyRelatedField(queryset=ResourceCategory.objects.all())
     fichier = serializers.FileField(validators=[validate_resource_file])
     est_epingle = serializers.BooleanField(required=False, default=False)
+    disponible_a_partir_de = serializers.DateTimeField(
+        required=False, allow_null=True, default=None
+    )
+    note_version = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
 
 
 class ResourceEpinglageSerializer(serializers.Serializer):

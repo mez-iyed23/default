@@ -35,6 +35,13 @@ class ResourceVersion(models.Model):
         related_name="versions_uploaded",
         verbose_name="déposée par",
     )
+    note_version = models.CharField(
+        "note de version",
+        max_length=255,
+        blank=True,
+        default="",
+        help_text="Résumé de ce qui change dans cette version.",
+    )
     created_at = models.DateTimeField("déposée le", auto_now_add=True)
 
     class Meta:
