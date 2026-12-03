@@ -20,8 +20,12 @@ MESSAGE_STATISTIQUES_RESERVEES = (
 
 
 def roles_utilisateur(user) -> set[str]:
+    """Rôles du compte, sans requête si ``role_assignments`` a été préchargé."""
     if not user or not user.is_authenticated:
         return set()
+    precharges = getattr(user, "_prefetched_objects_cache", {}).get("role_assignments")
+    if precharges is not None:
+        return {attribution.role for attribution in precharges}
     return set(UserRole.objects.filter(user=user).values_list("role", flat=True))
 
 

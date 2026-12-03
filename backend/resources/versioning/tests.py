@@ -4,7 +4,9 @@ import tempfile
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
@@ -354,3 +356,36 @@ class StatistiquesConsultationTests(APITestCase):
         liste_etudiant = self.client.get("/api/resources/", {"module": self.module.pk})
         self.assertEqual(liste_etudiant.status_code, 200)
         self.assertNotIn("statistiques", liste_etudiant.data[0])
+
+    def test_liste_enseignant_garde_un_nombre_de_requetes_constant(self):
+        self.client.force_authenticate(self.enseignant)
+
+        def compter_requetes():
+            with CaptureQueriesContext(connection) as contexte:
+                reponse = self.client.get("/api/resources/", {"module": self.module.pk})
+            self.assertEqual(reponse.status_code, 200)
+            return len(contexte.captured_queries)
+
+        une_ressource = compter_requetes()
+
+        for titre in ("Chapitre 2", "Chapitre 3"):
+            depot = self.client.post(
+                "/api/resources/upload/",
+                {
+                    "titre": titre,
+                    "module": self.module.pk,
+                    "categorie": self.categorie.pk,
+                    "fichier": pdf(b"version 1"),
+                },
+                format="multipart",
+            )
+            self.assertEqual(depot.status_code, 201, depot.data)
+            seconde = self.client.post(
+                f"/api/resources/{depot.data['id']}/versions/",
+                {"fichier": pdf(b"version 2")},
+                format="multipart",
+            )
+            self.assertEqual(seconde.status_code, 201, seconde.data)
+
+        self.assertEqual(len(self.client.get("/api/resources/", {"module": self.module.pk}).data), 3)
+        self.assertEqual(compter_requetes(), une_ressource)

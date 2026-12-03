@@ -24,10 +24,20 @@ MESSAGE_RESOLU_REFUSE = (
 )
 
 
-def fil_autorise(request, thread_id) -> ForumThread:
+AUTEURS_PRECHARGES = ("auteur__role_assignments", "reponses__auteur__role_assignments")
+
+
+def fils_prefetches():
+    """Fils avec auteurs et rôles préchargés : un nombre constant de requêtes."""
+    return ForumThread.objects.select_related("module", "auteur").prefetch_related(
+        *AUTEURS_PRECHARGES
+    )
+
+
+def fil_autorise(request, thread_id, queryset=None) -> ForumThread:
     """Récupère le fil puis applique le contrôle d'accès du module (403 si non inscrit)."""
     fil = get_object_or_404(
-        ForumThread.objects.select_related("module", "auteur"), pk=thread_id
+        queryset if queryset is not None else fils_prefetches(), pk=thread_id
     )
     verifier_consultation_module(request.user, fil.module)
     return fil
@@ -43,8 +53,8 @@ class ForumThreadListCreateView(APIView):
         verifier_consultation_module(request.user, module)  # 403 si A1 non inscrit
 
         fils = (
-            module.forum_threads.select_related("auteur", "module")
-            .prefetch_related("reponses__auteur")
+            fils_prefetches()
+            .filter(module=module)
             .order_by("-created_at")
         )
         return Response(ForumThreadSerializer(fils, many=True).data)
@@ -70,7 +80,7 @@ class ForumThreadReponsesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, thread_id):
-        fil = fil_autorise(request, thread_id)
+        fil = fil_autorise(request, thread_id, fils_prefetches())
         return Response(ForumThreadSerializer(fil).data)
 
     def post(self, request, thread_id):
@@ -94,7 +104,7 @@ class ForumThreadResoluView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, thread_id):
-        fil = fil_autorise(request, thread_id)
+        fil = fil_autorise(request, thread_id, fils_prefetches())
 
         if request.user.pk != fil.auteur_id and not est_enseignant_ou_staff(request.user):
             raise PermissionDenied(MESSAGE_RESOLU_REFUSE)

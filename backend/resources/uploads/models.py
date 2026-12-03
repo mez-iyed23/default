@@ -41,6 +41,9 @@ class Resource(TimeStampedModel):
     @property
     def version_actuelle(self):
         """Dernière version déposée (la plus récente), sans écraser les autres."""
+        prechargees = getattr(self, "_prefetched_objects_cache", {}).get("versions")
+        if prechargees is not None:
+            return max(prechargees, key=lambda version: version.version_number, default=None)
         return self.versions.order_by("-version_number").first()
 
     @property

@@ -1,6 +1,5 @@
 from rest_framework import serializers
 
-from access_control.permissions import est_enseignant_ou_staff
 from organization.models import Module, ResourceCategory
 
 from .models import Resource
@@ -45,9 +44,14 @@ class ResourceSerializer(serializers.ModelSerializer):
         return donnees
 
     def get_statistiques(self, obj):
-        request = self.context.get("request")
-        if request is None or not est_enseignant_ou_staff(request.user):
+        # Le rôle est résolu une seule fois par vue et passé dans le contexte.
+        if not self.context.get("afficher_statistiques"):
             return None
+
+        # Sur une liste, les statistiques sont précalculées en une fois (pas de N+1).
+        precalculees = self.context.get("statistiques")
+        if precalculees is not None:
+            return precalculees.get(obj.pk)
 
         from versioning.stats import statistiques_ressource
 

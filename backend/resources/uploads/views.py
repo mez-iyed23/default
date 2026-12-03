@@ -8,12 +8,28 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access_control.permissions import verifier_consultation_module, verifier_depot_module
+from access_control.permissions import (
+    est_enseignant_ou_staff,
+    verifier_consultation_module,
+    verifier_depot_module,
+)
 from organization.models import Module
 from versioning.services import creer_version
+from versioning.stats import statistiques_pour_ressources
 
 from .models import Resource
 from .serializers import ResourceSerializer, ResourceUploadSerializer
+
+
+def contexte_ressource(request, ressources=None) -> dict:
+    """Contexte de sérialisation : rôle calculé une fois, statistiques groupées (R-05)."""
+    contexte = {
+        "request": request,
+        "afficher_statistiques": est_enseignant_ou_staff(request.user),
+    }
+    if ressources is not None and contexte["afficher_statistiques"]:
+        contexte["statistiques"] = statistiques_pour_ressources(ressources)
+    return contexte
 
 
 def module_depuis_parametre(module_id) -> Module:
@@ -34,15 +50,20 @@ class ResourceListView(APIView):
         module = module_depuis_parametre(request.query_params.get("module"))
         verifier_consultation_module(request.user, module)  # 403 si A1 non inscrit
 
-        ressources = Resource.objects.filter(module=module).select_related(
-            "module", "categorie", "uploaded_by"
+        ressources = (
+            Resource.objects.filter(module=module)
+            .select_related("module", "categorie", "uploaded_by")
+            .prefetch_related("versions__uploaded_by")
         )
         categorie = request.query_params.get("categorie")
         if categorie:
             ressources = ressources.filter(categorie__code__iexact=categorie.strip())
+        ressources = list(ressources)
 
         return Response(
-            ResourceSerializer(ressources, many=True, context={"request": request}).data
+            ResourceSerializer(
+                ressources, many=True, context=contexte_ressource(request, ressources)
+            ).data
         )
 
 
@@ -70,7 +91,9 @@ class ResourceUploadView(APIView):
         creer_version(resource, donnees["fichier"], request.user)
 
         return Response(
-            ResourceSerializer(resource, context={"request": request}).data,
+            ResourceSerializer(
+                resource, context=contexte_ressource(request, [resource])
+            ).data,
             status=status.HTTP_201_CREATED,
         )
 
@@ -83,4 +106,8 @@ class ResourceDetailView(APIView):
             Resource.objects.select_related("module", "categorie", "uploaded_by"), pk=pk
         )
         verifier_consultation_module(request.user, resource.module)
-        return Response(ResourceSerializer(resource, context={"request": request}).data)
+        return Response(
+            ResourceSerializer(
+                resource, context=contexte_ressource(request, [resource])
+            ).data
+        )

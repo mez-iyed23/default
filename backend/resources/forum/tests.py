@@ -1,4 +1,6 @@
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
@@ -175,3 +177,35 @@ class ForumModuleTests(APITestCase):
     def test_module_inexistant_retourne_404(self):
         self.client.force_authenticate(self.etudiant_inscrit)
         self.assertEqual(self.client.get("/api/modules/9999/forum/").status_code, 404)
+
+    def test_liste_garde_un_nombre_de_requetes_constant(self):
+        # Un fil de départ : la mesure de référence n'est pas une liste vide,
+        # cas où Django n'exécute aucun préchargement.
+        premier = self._creer_fil(titre="Question de départ")
+        self.assertEqual(premier.status_code, 201, premier.data)
+        self.client.force_authenticate(self.enseignant)
+        self.client.post(
+            self._url_reponses(premier.data["id"]), {"contenu": "Réponse."}, format="json"
+        )
+
+        def compter_requetes():
+            self.client.force_authenticate(self.etudiant_inscrit)
+            with CaptureQueriesContext(connection) as contexte:
+                reponse = self.client.get(self.url_fils)
+            self.assertEqual(reponse.status_code, 200)
+            return len(contexte.captured_queries), len(reponse.data)
+
+        depart, nombre_depart = compter_requetes()
+
+        for titre in ("Deuxième question", "Troisième question"):
+            fil = self._creer_fil(titre=titre)
+            self.assertEqual(fil.status_code, 201, fil.data)
+            self.client.force_authenticate(self.enseignant)
+            reponse = self.client.post(
+                self._url_reponses(fil.data["id"]), {"contenu": "Réponse."}, format="json"
+            )
+            self.assertEqual(reponse.status_code, 201, reponse.data)
+
+        arrivee, nombre_arrivee = compter_requetes()
+        self.assertEqual(nombre_arrivee, nombre_depart + 2)
+        self.assertEqual(arrivee, depart)
