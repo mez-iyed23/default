@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "access_control",
     "uploads",
     "versioning",
+    "forum",
 ]
 
 MIDDLEWARE = [

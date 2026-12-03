@@ -14,6 +14,9 @@ from .models import Enrollment, Role, UserRole
 
 MESSAGE_NON_INSCRIT = "Accès refusé : vous n'êtes pas inscrit à ce module."
 MESSAGE_RESERVE_ENSEIGNANT = "Accès refusé : seul un enseignant (A2) peut déposer une ressource."
+MESSAGE_STATISTIQUES_RESERVEES = (
+    "Accès refusé : les statistiques de consultation sont réservées aux enseignants (A2)."
+)
 
 
 def roles_utilisateur(user) -> set[str]:
@@ -28,6 +31,23 @@ def est_enseignant(user) -> bool:
 
 def est_etudiant(user) -> bool:
     return Role.ETUDIANT in roles_utilisateur(user)
+
+
+def role_principal(user):
+    """Rôle dominant d'un compte : « A2 », « A1 » ou None (R-06 : affichage des auteurs)."""
+    roles = roles_utilisateur(user)
+    if Role.ENSEIGNANT in roles:
+        return Role.ENSEIGNANT
+    if Role.ETUDIANT in roles:
+        return Role.ETUDIANT
+    return None
+
+
+def est_enseignant_ou_staff(user) -> bool:
+    """Vrai pour un enseignant (A2) ou un compte d'administration."""
+    if not user or not user.is_authenticated:
+        return False
+    return bool(user.is_staff or user.is_superuser or est_enseignant(user))
 
 
 def est_inscrit_au_module(user, module) -> bool:
@@ -64,3 +84,9 @@ def verifier_consultation_module(user, module):
 def verifier_depot_module(user, module):
     if not peut_deposer_dans_module(user, module):
         raise PermissionDenied(MESSAGE_RESERVE_ENSEIGNANT)
+
+
+def verifier_statistiques_module(user, module=None):
+    """R-05 : statistiques strictement réservées aux enseignants (A2) et au staff."""
+    if not est_enseignant_ou_staff(user):
+        raise PermissionDenied(MESSAGE_STATISTIQUES_RESERVEES)

@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from access_control.permissions import est_enseignant_ou_staff
 from organization.models import Module, ResourceCategory
 
 from .models import Resource
@@ -14,6 +15,7 @@ class ResourceSerializer(serializers.ModelSerializer):
     uploaded_by_nom = serializers.CharField(source="uploaded_by.username", read_only=True)
     version_actuelle = serializers.SerializerMethodField()
     nombre_versions = serializers.IntegerField(read_only=True)
+    statistiques = serializers.SerializerMethodField()
 
     class Meta:
         model = Resource
@@ -30,9 +32,26 @@ class ResourceSerializer(serializers.ModelSerializer):
             "uploaded_by_nom",
             "version_actuelle",
             "nombre_versions",
+            "statistiques",
             "created_at",
             "updated_at",
         )
+
+    def to_representation(self, instance):
+        """R-05 : les statistiques ne sont exposées qu'aux enseignants (A2)."""
+        donnees = super().to_representation(instance)
+        if donnees.get("statistiques") is None:
+            donnees.pop("statistiques", None)
+        return donnees
+
+    def get_statistiques(self, obj):
+        request = self.context.get("request")
+        if request is None or not est_enseignant_ou_staff(request.user):
+            return None
+
+        from versioning.stats import statistiques_ressource
+
+        return statistiques_ressource(obj)
 
     def get_version_actuelle(self, obj):
         version = obj.version_actuelle

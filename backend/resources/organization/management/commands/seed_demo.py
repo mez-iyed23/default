@@ -8,6 +8,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
+from forum.models import ForumMessage, ForumThread
 from organization.models import Module, Niveau, Specialite
 
 MOT_DE_PASSE = "demo12345"
@@ -63,7 +64,29 @@ class Command(BaseCommand):
             etudiant=utilisateurs["etudiant.non_inscrit"], groupe=groupe
         ).delete()
 
-        self.stdout.write(self.style.SUCCESS("Jeu de démonstration R-03 prêt."))
+        # R-06 : un fil de questions/réponses d'exemple sur le module.
+        fil, _ = ForumThread.objects.get_or_create(
+            module=module,
+            titre="Comment fonctionne le contrôle d'accès aux ressources ?",
+            defaults={
+                "auteur": utilisateurs["etudiant.inscrit"],
+                "contenu": (
+                    "Bonjour, où puis-je trouver les modalités d'accès aux supports "
+                    "du module ? Merci d'avance."
+                ),
+            },
+        )
+        ForumMessage.objects.get_or_create(
+            thread=fil,
+            auteur=utilisateurs["enseignant.demo"],
+            contenu=(
+                "Bonjour, les supports se consultent depuis l'espace du module ; "
+                "il faut être inscrit à l'un de ses groupes pour y accéder."
+            ),
+            defaults={"est_reponse_enseignant": True},
+        )
+
+        self.stdout.write(self.style.SUCCESS("Jeu de démonstration R-03 / R-06 prêt."))
         self.stdout.write(f"  Spécialité        : {specialite}")
         self.stdout.write(f"  Niveau            : {niveau}")
         self.stdout.write(f"  Module            : {module} (id={module.pk})")
@@ -90,6 +113,15 @@ class Command(BaseCommand):
             "    POST /api/resources/upload/ (multipart : titre, module, categorie, fichier)"
             "  -> 201 pour l'enseignant, 403 pour les étudiants"
         )
+        self.stdout.write(
+            f"    GET /api/resources/<id>/stats/"
+            "  -> 200 pour l'enseignant, 403 pour les étudiants"
+        )
+        self.stdout.write(
+            f"    GET /api/modules/{module.pk}/forum/"
+            "  -> 200 pour les inscrits et l'enseignant, 403 pour etudiant.non_inscrit"
+        )
+        self.stdout.write(f"    Fil de démonstration : « {fil.titre} » (id={fil.pk})")
 
         if Role.ETUDIANT not in {code for _, code, _, _ in COMPTES}:
             self.stdout.write(self.style.WARNING("Aucun rôle étudiant créé."))

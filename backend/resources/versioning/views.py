@@ -10,12 +10,17 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access_control.permissions import verifier_consultation_module, verifier_depot_module
+from access_control.permissions import (
+    verifier_consultation_module,
+    verifier_depot_module,
+    verifier_statistiques_module,
+)
 from uploads.models import Resource
 
-from .models import ResourceVersion
+from .models import ResourceConsultation, ResourceVersion
 from .serializers import ResourceVersionSerializer, ResourceVersionUploadSerializer
 from .services import creer_version
+from .stats import statistiques_ressource
 
 
 class ResourceVersionListCreateView(APIView):
@@ -74,6 +79,13 @@ class ResourceVersionDownloadView(APIView):
         if not stockage.exists(version.fichier.name):
             raise Http404("Fichier introuvable sur le stockage.")
 
+        # R-05 : l'utilisateur est autorisé, on enregistre la consultation.
+        ResourceConsultation.objects.create(
+            resource=version.resource,
+            version=version,
+            user=request.user,
+        )
+
         content_type = (
             mimetypes.guess_type(version.nom_original)[0] or "application/octet-stream"
         )
@@ -85,3 +97,14 @@ class ResourceVersionDownloadView(APIView):
         )
         reponse["Cache-Control"] = "private, no-store"
         return reponse
+
+
+class ResourceStatsView(APIView):
+    """R-05 : statistiques de consultation, réservées aux enseignants (A2)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        resource = get_object_or_404(Resource.objects.select_related("module"), pk=pk)
+        verifier_statistiques_module(request.user, resource.module)  # 403 pour un A1
+        return Response(statistiques_ressource(resource))

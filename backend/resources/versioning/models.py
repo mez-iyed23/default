@@ -64,3 +64,38 @@ class ResourceVersion(models.Model):
         if not self.nom_original:
             self.nom_original = os.path.basename(self.fichier.name or "")
         super().save(*args, **kwargs)
+
+
+class ResourceConsultation(models.Model):
+    """Événement de consultation : un téléchargement autorisé d'une version (R-05)."""
+
+    resource = models.ForeignKey(
+        Resource,
+        on_delete=models.CASCADE,
+        related_name="consultations",
+        verbose_name="ressource",
+    )
+    version = models.ForeignKey(
+        ResourceVersion,
+        on_delete=models.CASCADE,
+        related_name="consultations",
+        verbose_name="version",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="consultations",
+        verbose_name="utilisateur",
+    )
+    consulted_at = models.DateTimeField("consultée le", auto_now_add=True)
+
+    class Meta:
+        ordering = ("-consulted_at",)
+        indexes = [
+            models.Index(fields=("resource", "user"), name="consultation_ressource_user"),
+        ]
+        verbose_name = "consultation de ressource"
+        verbose_name_plural = "consultations de ressource"
+
+    def __str__(self):
+        return f"{self.resource} v{self.version.version_number} — {self.user}"
