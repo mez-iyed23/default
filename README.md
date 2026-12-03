@@ -1,2 +1,2 @@
-# defult-test
-DEFULT 2.0
+# default
+DEFAULT 2.0
