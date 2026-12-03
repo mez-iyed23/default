@@ -85,11 +85,12 @@ class Module(TimeStampedModel):
 
 
 class ResourceCategory(TimeStampedModel):
-    """Catégorie d'une ressource : Cours, TD, Annales ou Bibliographies."""
+    """Catégorie d'une ressource : Cours, TD, TP, Annales ou Bibliographies."""
 
     class Code(models.TextChoices):
         COURS = "COURS", "Cours"
         TD = "TD", "TD"
+        TP = "TP", "TP"
         ANNALES = "ANNALES", "Annales"
         BIBLIOGRAPHIES = "BIBLIOGRAPHIES", "Bibliographies"
 

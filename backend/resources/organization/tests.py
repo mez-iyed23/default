@@ -6,9 +6,9 @@ from .models import Module, Niveau, ResourceCategory, Specialite
 
 
 class ResourceCategorySeedTests(TestCase):
-    def test_les_quatre_categories_sont_creees(self):
+    def test_les_cinq_categories_sont_creees(self):
         codes = list(ResourceCategory.objects.order_by("code").values_list("code", flat=True))
-        self.assertEqual(codes, ["ANNALES", "BIBLIOGRAPHIES", "COURS", "TD"])
+        self.assertEqual(codes, ["ANNALES", "BIBLIOGRAPHIES", "COURS", "TD", "TP"])
 
     def test_libelles_des_categories(self):
         libelles = {categorie.code: categorie.nom for categorie in ResourceCategory.objects.all()}
@@ -17,6 +17,7 @@ class ResourceCategorySeedTests(TestCase):
             {
                 "COURS": "Cours",
                 "TD": "TD",
+                "TP": "TP",
                 "ANNALES": "Annales",
                 "BIBLIOGRAPHIES": "Bibliographies",
             },
@@ -50,5 +51,13 @@ class OrganisationApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
             sorted(item["nom"] for item in response.data),
-            ["Annales", "Bibliographies", "Cours", "TD"],
+            ["Annales", "Bibliographies", "Cours", "TD", "TP"],
         )
+
+    def test_la_categorie_tp_est_disponible_dans_l_api(self):
+        self.client.force_authenticate(self.utilisateur)
+        response = self.client.get("/api/organization/categories/")
+        self.assertEqual(response.status_code, 200)
+        par_code = {item["code"]: item for item in response.data}
+        self.assertIn("TP", par_code)
+        self.assertEqual(par_code["TP"]["nom"], "TP")
