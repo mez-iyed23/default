@@ -3,10 +3,13 @@
 Usage : python manage.py seed_demo
 """
 
+from datetime import timedelta
+
 from django.contrib.auth.models import User
 from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.utils import timezone
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
 from forum.models import ForumMessage, ForumThread
@@ -120,6 +123,34 @@ class Command(BaseCommand):
                 ressource.est_epingle = epingle
                 ressource.save(update_fields=["est_epingle", "updated_at"])
 
+        # Publication planifiée : une ressource datée dans le futur, invisible pour les A1.
+        titre_programme = "Corrigé TD 1 (programmé)"
+        categorie_td = ResourceCategory.objects.get(code=ResourceCategory.Code.TD)
+        ressource_programmee, cree = Resource.objects.get_or_create(
+            module=module,
+            titre=titre_programme,
+            defaults={
+                "description": "Corrigé publié automatiquement dans 7 jours.",
+                "categorie": categorie_td,
+                "uploaded_by": utilisateurs["enseignant.demo"],
+            },
+        )
+        # Chaque exécution repousse la date : la démo montre toujours un 403 côté A1.
+        ressource_programmee.disponible_a_partir_de = timezone.now() + timedelta(days=7)
+        ressource_programmee.save(
+            update_fields=["disponible_a_partir_de", "updated_at"]
+        )
+        if cree or not ressource_programmee.versions.exists():
+            creer_version(
+                ressource_programmee,
+                ContentFile(
+                    b"%PDF-1.4 corrige de demonstration programme P4-M3",
+                    name=f"ressource-programmee-{ressource_programmee.pk}.pdf",
+                ),
+                utilisateurs["enseignant.demo"],
+                note_version="Version initiale programmée",
+            )
+
         self.stdout.write(self.style.SUCCESS("Jeu de démonstration R-03 / R-06 prêt."))
         self.stdout.write(f"  Spécialité        : {specialite}")
         self.stdout.write(f"  Niveau            : {niveau}")
@@ -162,6 +193,23 @@ class Command(BaseCommand):
         self.stdout.write(
             f"    GET /api/resources/?module={module.pk}&epingle=true"
             "  -> uniquement les ressources épinglées"
+        )
+        self.stdout.write(
+            f"    Ressource programmée : « {titre_programme} » (id={ressource_programmee.pk})"
+            f", disponible à partir du {ressource_programmee.disponible_a_partir_de:%d/%m/%Y %H:%M} UTC"
+        )
+        self.stdout.write(
+            "      visible pour enseignant.demo (est_publie=False, y compris en liste et en détail)"
+            ", masquée pour etudiant.inscrit :"
+        )
+        self.stdout.write(
+            f"      GET /api/resources/?module={module.pk}"
+            "  -> absente de la liste de l'étudiant inscrit"
+        )
+        self.stdout.write(
+            f"      GET /api/resources/{ressource_programmee.pk}/"
+            "  -> 403 \"Cette ressource n'est pas encore disponible.\""
+            " pour etudiant.inscrit, 200 pour enseignant.demo"
         )
         self.stdout.write(
             '    PATCH /api/resources/<id>/epingle/ (JSON {"est_epingle": true|false})'
