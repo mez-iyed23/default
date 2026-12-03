@@ -37,6 +37,16 @@ def contexte_ressource(request, ressources=None) -> dict:
     return contexte
 
 
+def filtre_epingle(valeur) -> bool:
+    """Interprète le filtre « epingle » (true/false) de la liste."""
+    normalisee = str(valeur).strip().lower()
+    if normalisee in {"true", "1", "oui"}:
+        return True
+    if normalisee in {"false", "0", "non"}:
+        return False
+    raise ValidationError({"epingle": "Valeur attendue : true ou false."})
+
+
 def module_depuis_parametre(module_id) -> Module:
     if module_id in (None, ""):
         raise ValidationError({"module": "Le paramètre « module » est obligatoire."})
@@ -63,6 +73,9 @@ class ResourceListView(APIView):
         categorie = request.query_params.get("categorie")
         if categorie:
             ressources = ressources.filter(categorie__code__iexact=categorie.strip())
+        epingle = request.query_params.get("epingle")
+        if epingle is not None and epingle.strip() != "":
+            ressources = ressources.filter(est_epingle=filtre_epingle(epingle))
         ressources = list(ressources)
 
         return Response(

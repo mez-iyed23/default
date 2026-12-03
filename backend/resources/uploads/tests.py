@@ -320,3 +320,60 @@ class EpinglageRessourceTests(APITestCase):
         self.assertEqual([item["id"] for item in reponse.data], [epinglee.pk, recente.pk])
         self.assertIs(reponse.data[0]["est_epingle"], True)
         self.assertNotIn("statistiques", reponse.data[0])
+
+    def _deux_ressources(self):
+        epinglee = Resource.objects.create(
+            titre="Ancienne épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+            est_epingle=True,
+        )
+        Resource.objects.filter(pk=epinglee.pk).update(
+            created_at=timezone.now() - timedelta(days=2)
+        )
+        recente = Resource.objects.create(
+            titre="Récente non épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+        )
+        return epinglee, recente
+
+    def test_filtre_epingle_vrai(self):
+        epinglee, _ = self._deux_ressources()
+
+        reponse = self.client.get(
+            "/api/resources/", {"module": self.module.pk, "epingle": "true"}
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual([item["id"] for item in reponse.data], [epinglee.pk])
+        self.assertIs(reponse.data[0]["est_epingle"], True)
+
+    def test_filtre_epingle_faux(self):
+        _, recente = self._deux_ressources()
+
+        reponse = self.client.get(
+            "/api/resources/", {"module": self.module.pk, "epingle": "false"}
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual([item["id"] for item in reponse.data], [recente.pk])
+
+    def test_filtre_epingle_absent_ou_vide_ignore(self):
+        self._deux_ressources()
+
+        for parametres in (
+            {"module": self.module.pk},
+            {"module": self.module.pk, "epingle": ""},
+        ):
+            with self.subTest(parametres=parametres):
+                reponse = self.client.get("/api/resources/", parametres)
+                self.assertEqual(reponse.status_code, 200, reponse.data)
+                self.assertEqual(len(reponse.data), 2)
+
+    def test_filtre_epingle_invalide_refuse(self):
+        reponse = self.client.get(
+            "/api/resources/", {"module": self.module.pk, "epingle": "peut-être"}
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("epingle", reponse.data)

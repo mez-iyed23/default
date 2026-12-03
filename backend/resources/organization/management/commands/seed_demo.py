@@ -4,12 +4,15 @@ Usage : python manage.py seed_demo
 """
 
 from django.contrib.auth.models import User
+from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from access_control.models import Enrollment, ModuleGroup, Role, UserRole
 from forum.models import ForumMessage, ForumThread
-from organization.models import Module, Niveau, Specialite
+from organization.models import Module, Niveau, ResourceCategory, Specialite
+from uploads.models import Resource
+from versioning.services import creer_version
 
 MOT_DE_PASSE = "demo12345"
 
@@ -23,7 +26,8 @@ COMPTES = (
 class Command(BaseCommand):
     help = (
         "Crée une spécialité, un niveau, un module, un groupe, un enseignant (A2), "
-        "un étudiant inscrit et un étudiant non inscrit (A1) pour démontrer R-03."
+        "un étudiant inscrit et un étudiant non inscrit (A1) pour démontrer R-03, "
+        "ainsi qu'une ressource épinglée de démonstration."
     )
 
     @transaction.atomic
@@ -86,6 +90,36 @@ class Command(BaseCommand):
             defaults={"est_reponse_enseignant": True},
         )
 
+        # Épinglage : une ressource mise en avant doit passer devant les plus récentes.
+        categorie_cours = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+        ressources_demo = (
+            ("Support de cours (épinglé)", "Ressource mise en avant par l'enseignant.", True),
+            ("TD 1 - exercices", "Ressource plus récente mais non épinglée.", False),
+        )
+        for titre, description, epingle in ressources_demo:
+            ressource, cree = Resource.objects.get_or_create(
+                module=module,
+                titre=titre,
+                defaults={
+                    "description": description,
+                    "categorie": categorie_cours,
+                    "uploaded_by": utilisateurs["enseignant.demo"],
+                    "est_epingle": epingle,
+                },
+            )
+            if cree or not ressource.versions.exists():
+                creer_version(
+                    ressource,
+                    ContentFile(
+                        b"%PDF-1.4 ressource de demonstration P4-M3",
+                        name=f"ressource-demo-{ressource.pk}.pdf",
+                    ),
+                    utilisateurs["enseignant.demo"],
+                )
+            if ressource.est_epingle != epingle:
+                ressource.est_epingle = epingle
+                ressource.save(update_fields=["est_epingle", "updated_at"])
+
         self.stdout.write(self.style.SUCCESS("Jeu de démonstration R-03 / R-06 prêt."))
         self.stdout.write(f"  Spécialité        : {specialite}")
         self.stdout.write(f"  Niveau            : {niveau}")
@@ -122,6 +156,17 @@ class Command(BaseCommand):
             "  -> 200 pour les inscrits et l'enseignant, 403 pour etudiant.non_inscrit"
         )
         self.stdout.write(f"    Fil de démonstration : « {fil.titre} » (id={fil.pk})")
+        self.stdout.write(
+            f"    Ressource épinglée de démonstration : « {ressources_demo[0][0]} »"
+        )
+        self.stdout.write(
+            f"    GET /api/resources/?module={module.pk}&epingle=true"
+            "  -> uniquement les ressources épinglées"
+        )
+        self.stdout.write(
+            '    PATCH /api/resources/<id>/epingle/ (JSON {"est_epingle": true|false})'
+            "  -> 200 pour l'enseignant, 403 pour les étudiants"
+        )
 
         if Role.ETUDIANT not in {code for _, code, _, _ in COMPTES}:
             self.stdout.write(self.style.WARNING("Aucun rôle étudiant créé."))

@@ -1,8 +1,19 @@
+import atexit
+import shutil
+import tempfile
+from io import StringIO
+
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.core.management import call_command
+from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
+from uploads.models import Resource
+
 from .models import Module, Niveau, ResourceCategory, Specialite
+
+MEDIA_TEST = tempfile.mkdtemp(prefix="p4-m3-seed-")
+atexit.register(shutil.rmtree, MEDIA_TEST, ignore_errors=True)
 
 
 class ResourceCategorySeedTests(TestCase):
@@ -22,6 +33,27 @@ class ResourceCategorySeedTests(TestCase):
                 "BIBLIOGRAPHIES": "Bibliographies",
             },
         )
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class SeedDemoTests(TestCase):
+    """Le jeu de démonstration crée une ressource épinglée (R-03 / épinglage)."""
+
+    def test_seed_demo_epingle_une_ressource(self):
+        call_command("seed_demo", stdout=StringIO())
+
+        epinglees = Resource.objects.filter(est_epingle=True)
+        self.assertEqual(epinglees.count(), 1)
+        self.assertEqual(epinglees.first().module.code, "GL301")
+        self.assertEqual(Resource.objects.count(), 2)
+        self.assertEqual(epinglees.first().nombre_versions, 1)
+
+    def test_seed_demo_est_idempotent(self):
+        call_command("seed_demo", stdout=StringIO())
+        call_command("seed_demo", stdout=StringIO())
+
+        self.assertEqual(Resource.objects.count(), 2)
+        self.assertEqual(Resource.objects.filter(est_epingle=True).count(), 1)
 
 
 class OrganisationApiTests(APITestCase):
