@@ -1,13 +1,15 @@
 import atexit
 import shutil
 import tempfile
+from datetime import timedelta
 
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from access_control.models import Role, UserRole
+from access_control.models import Enrollment, ModuleGroup, Role, UserRole
 from organization.models import Module, Niveau, ResourceCategory, Specialite
 
 from .models import Resource
@@ -102,3 +104,219 @@ class ValidationDepotTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(response.status_code, 201, response.data)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class EpinglageRessourceTests(APITestCase):
+    """Épinglage : réservé aux A2/staff, les ressources épinglées en tête de liste."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.enseignant = User.objects.create_user("prof", password="motdepasse")
+        UserRole.objects.create(user=cls.enseignant, role=Role.ENSEIGNANT)
+
+        cls.staff = User.objects.create_user(
+            "admin", password="motdepasse", is_staff=True
+        )
+
+        cls.etudiant = User.objects.create_user("lina", password="motdepasse")
+        cls.etudiant_non_inscrit = User.objects.create_user("sami", password="motdepasse")
+        for etudiant in (cls.etudiant, cls.etudiant_non_inscrit):
+            UserRole.objects.create(user=etudiant, role=Role.ETUDIANT)
+
+        specialite = Specialite.objects.create(code="GL", nom="Génie logiciel")
+        niveau = Niveau.objects.create(specialite=specialite, code="L3", nom="Licence 3")
+        cls.module = Module.objects.create(
+            niveau=niveau, code="GL301", nom="Architecture logicielle"
+        )
+        cls.categorie = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+
+        groupe = ModuleGroup.objects.create(module=cls.module, nom="Groupe 1")
+        Enrollment.objects.create(etudiant=cls.etudiant, groupe=groupe)
+
+    def setUp(self):
+        self.client.force_authenticate(self.enseignant)
+
+    def _deposer(self, titre="Chapitre 1", epingle=None):
+        donnees = {
+            "titre": titre,
+            "module": self.module.pk,
+            "categorie": self.categorie.pk,
+            "fichier": fichier("cours.pdf"),
+        }
+        if epingle is not None:
+            donnees["est_epingle"] = epingle
+        return self.client.post("/api/resources/upload/", donnees, format="multipart")
+
+    def _url_epinglage(self, resource_id):
+        return f"/api/resources/{resource_id}/epingle/"
+
+    def test_ressource_non_epinglee_par_defaut(self):
+        depot = self._deposer()
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertIs(depot.data["est_epingle"], False)
+        self.assertIs(Resource.objects.get(pk=depot.data["id"]).est_epingle, False)
+
+        detail = self.client.get(f"/api/resources/{depot.data['id']}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIs(detail.data["est_epingle"], False)
+
+    def test_depot_avec_epingle_vrai(self):
+        depot = self._deposer(epingle=True)
+        self.assertEqual(depot.status_code, 201, depot.data)
+        self.assertIs(depot.data["est_epingle"], True)
+        self.assertIs(Resource.objects.get(pk=depot.data["id"]).est_epingle, True)
+
+    def test_enseignant_epingle_et_depingle_avec_valeur_explicite(self):
+        resource_id = self._deposer().data["id"]
+
+        epingle = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": True}, format="json"
+        )
+        self.assertEqual(epingle.status_code, 200, epingle.data)
+        self.assertIs(epingle.data["est_epingle"], True)
+        self.assertIs(Resource.objects.get(pk=resource_id).est_epingle, True)
+
+        desepingle = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": False}, format="json"
+        )
+        self.assertEqual(desepingle.status_code, 200, desepingle.data)
+        self.assertIs(desepingle.data["est_epingle"], False)
+        self.assertIs(Resource.objects.get(pk=resource_id).est_epingle, False)
+
+    def test_enseignant_bascule_sans_valeur_fournie(self):
+        resource_id = self._deposer().data["id"]
+
+        premier = self.client.patch(
+            self._url_epinglage(resource_id), {}, format="json"
+        )
+        self.assertEqual(premier.status_code, 200, premier.data)
+        self.assertIs(premier.data["est_epingle"], True)
+
+        second = self.client.patch(self._url_epinglage(resource_id), {}, format="json")
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertIs(second.data["est_epingle"], False)
+
+    def test_staff_peut_epingler(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.staff)
+
+        reponse = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": True}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertIs(reponse.data["est_epingle"], True)
+
+    def test_etudiant_inscrit_ne_peut_pas_epingler(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.etudiant)
+
+        explicite = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": True}, format="json"
+        )
+        self.assertEqual(explicite.status_code, 403)
+
+        bascule = self.client.patch(self._url_epinglage(resource_id), {}, format="json")
+        self.assertEqual(bascule.status_code, 403)
+
+        self.assertIs(Resource.objects.get(pk=resource_id).est_epingle, False)
+
+    def test_etudiant_non_inscrit_ne_peut_pas_epingler(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.etudiant_non_inscrit)
+
+        reponse = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": True}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 403)
+
+    def test_visiteur_anonyme_refuse(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(None)
+
+        reponse = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": True}, format="json"
+        )
+        self.assertIn(reponse.status_code, (401, 403))
+
+    def test_ressource_inexistante_retourne_404(self):
+        reponse = self.client.patch(
+            self._url_epinglage(9999), {"est_epingle": True}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 404)
+
+    def test_valeur_non_booleenne_refusee(self):
+        resource_id = self._deposer().data["id"]
+
+        reponse = self.client.patch(
+            self._url_epinglage(resource_id), {"est_epingle": "peut-être"}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("est_epingle", reponse.data)
+        self.assertIs(Resource.objects.get(pk=resource_id).est_epingle, False)
+
+    def test_liste_place_les_ressources_epinglees_en_tete(self):
+        maintenant = timezone.now()
+
+        ancienne_epinglee = Resource.objects.create(
+            titre="Ancienne épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+            est_epingle=True,
+        )
+        Resource.objects.filter(pk=ancienne_epinglee.pk).update(
+            created_at=maintenant - timedelta(days=3)
+        )
+
+        recente_non_epinglee = Resource.objects.create(
+            titre="Récente non épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+        )
+        Resource.objects.filter(pk=recente_non_epinglee.pk).update(created_at=maintenant)
+
+        moyenne_non_epinglee = Resource.objects.create(
+            titre="Moyenne non épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+        )
+        Resource.objects.filter(pk=moyenne_non_epinglee.pk).update(
+            created_at=maintenant - timedelta(days=2)
+        )
+
+        reponse = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual(
+            [item["id"] for item in reponse.data],
+            [ancienne_epinglee.pk, recente_non_epinglee.pk, moyenne_non_epinglee.pk],
+        )
+        self.assertIs(reponse.data[0]["est_epingle"], True)
+        self.assertIs(reponse.data[1]["est_epingle"], False)
+
+    def test_etudiant_inscrit_voit_les_epinglees_en_tete(self):
+        epinglee = Resource.objects.create(
+            titre="Épinglée",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+            est_epingle=True,
+        )
+        recente = Resource.objects.create(
+            titre="Récente",
+            module=self.module,
+            categorie=self.categorie,
+            uploaded_by=self.enseignant,
+        )
+        Resource.objects.filter(pk=epinglee.pk).update(
+            created_at=timezone.now() - timedelta(days=1)
+        )
+
+        self.client.force_authenticate(self.etudiant)
+        reponse = self.client.get("/api/resources/", {"module": self.module.pk})
+        self.assertEqual(reponse.status_code, 200, reponse.data)
+        self.assertEqual([item["id"] for item in reponse.data], [epinglee.pk, recente.pk])
+        self.assertIs(reponse.data[0]["est_epingle"], True)
+        self.assertNotIn("statistiques", reponse.data[0])

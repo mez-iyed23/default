@@ -12,13 +12,18 @@ from access_control.permissions import (
     est_enseignant_ou_staff,
     verifier_consultation_module,
     verifier_depot_module,
+    verifier_epinglage,
 )
 from organization.models import Module
 from versioning.services import creer_version
 from versioning.stats import statistiques_pour_ressources
 
 from .models import Resource
-from .serializers import ResourceSerializer, ResourceUploadSerializer
+from .serializers import (
+    ResourceEpinglageSerializer,
+    ResourceSerializer,
+    ResourceUploadSerializer,
+)
 
 
 def contexte_ressource(request, ressources=None) -> dict:
@@ -87,6 +92,7 @@ class ResourceUploadView(APIView):
             module=module,
             categorie=donnees["categorie"],
             uploaded_by=request.user,
+            est_epingle=donnees.get("est_epingle", False),
         )
         creer_version(resource, donnees["fichier"], request.user)
 
@@ -95,6 +101,38 @@ class ResourceUploadView(APIView):
                 resource, context=contexte_ressource(request, [resource])
             ).data,
             status=status.HTTP_201_CREATED,
+        )
+
+
+class ResourceEpinglageView(APIView):
+    """Épingle ou désépingle une ressource : réservé aux enseignants (A2) et au staff."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+        verifier_epinglage(request.user)  # 403 pour un étudiant (A1) ou un anonyme
+        resource = get_object_or_404(
+            Resource.objects.select_related("module", "categorie", "uploaded_by").prefetch_related(
+                "versions__uploaded_by"
+            ),
+            pk=pk,
+        )
+
+        serializer = ResourceEpinglageSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        donnees = serializer.validated_data
+        # Valeur explicite si fournie, sinon bascule de l'état courant.
+        epingle = donnees.get("est_epingle", not resource.est_epingle)
+
+        if epingle != resource.est_epingle:
+            resource.est_epingle = epingle
+            resource.save(update_fields=["est_epingle", "updated_at"])
+
+        return Response(
+            ResourceSerializer(
+                resource, context=contexte_ressource(request, [resource])
+            ).data,
+            status=status.HTTP_200_OK,
         )
 
 

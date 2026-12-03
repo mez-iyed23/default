@@ -29,9 +29,15 @@ class Resource(TimeStampedModel):
         related_name="resources_uploaded",
         verbose_name="déposée par",
     )
+    est_epingle = models.BooleanField(
+        "épinglée",
+        default=False,
+        help_text="Les ressources épinglées apparaissent en tête de liste.",
+    )
 
     class Meta:
-        ordering = ("-created_at",)
+        # Les ressources épinglées d'abord, puis les plus récentes.
+        ordering = ("-est_epingle", "-created_at")
         verbose_name = "ressource"
         verbose_name_plural = "ressources"
 

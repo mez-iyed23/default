@@ -17,6 +17,9 @@ MESSAGE_RESERVE_ENSEIGNANT = "Accès refusé : seul un enseignant (A2) peut dép
 MESSAGE_STATISTIQUES_RESERVEES = (
     "Accès refusé : les statistiques de consultation sont réservées aux enseignants (A2)."
 )
+MESSAGE_EPINGLAGE_RESERVE = (
+    "Accès refusé : seul un enseignant (A2) peut épingler une ressource."
+)
 
 
 def roles_utilisateur(user) -> set[str]:
@@ -88,6 +91,12 @@ def verifier_consultation_module(user, module):
 def verifier_depot_module(user, module):
     if not peut_deposer_dans_module(user, module):
         raise PermissionDenied(MESSAGE_RESERVE_ENSEIGNANT)
+
+
+def verifier_epinglage(user):
+    """Épinglage strictement réservé aux enseignants (A2) et au staff."""
+    if not est_enseignant_ou_staff(user):
+        raise PermissionDenied(MESSAGE_EPINGLAGE_RESERVE)
 
 
 def verifier_statistiques_module(user, module=None):

@@ -29,6 +29,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             "categorie_code",
             "categorie_nom",
             "uploaded_by_nom",
+            "est_epingle",
             "version_actuelle",
             "nombre_versions",
             "statistiques",
@@ -74,3 +75,10 @@ class ResourceUploadSerializer(serializers.Serializer):
     module = serializers.PrimaryKeyRelatedField(queryset=Module.objects.all())
     categorie = serializers.PrimaryKeyRelatedField(queryset=ResourceCategory.objects.all())
     fichier = serializers.FileField(validators=[validate_resource_file])
+    est_epingle = serializers.BooleanField(required=False, default=False)
+
+
+class ResourceEpinglageSerializer(serializers.Serializer):
+    """Corps optionnel de l'épinglage : sans valeur, l'état est simplement inversé."""
+
+    est_epingle = serializers.BooleanField(required=False)
