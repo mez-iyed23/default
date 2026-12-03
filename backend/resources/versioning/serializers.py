@@ -1,3 +1,4 @@
+from django.urls import reverse
 from rest_framework import serializers
 
 from uploads.validators import validate_resource_file
@@ -24,11 +25,15 @@ class ResourceVersionSerializer(serializers.ModelSerializer):
         )
 
     def get_fichier_url(self, obj):
+        """URL de l'endpoint protégé, jamais l'URL MEDIA brute (R-03)."""
         if not obj.fichier:
             return None
-        url = obj.fichier.url
+        chemin = reverse(
+            "resource-version-download",
+            kwargs={"pk": obj.resource_id, "version_number": obj.version_number},
+        )
         request = self.context.get("request")
-        return request.build_absolute_uri(url) if request else url
+        return request.build_absolute_uri(chemin) if request else chemin
 
 
 class ResourceVersionUploadSerializer(serializers.Serializer):

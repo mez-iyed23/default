@@ -1,7 +1,10 @@
-"""Routage racine du backend P4 — M3."""
+"""Routage racine du backend P4 — M3.
 
-from django.conf import settings
-from django.conf.urls.static import static
+Les fichiers déposés ne sont jamais servis directement depuis MEDIA_ROOT :
+le seul accès passe par l'endpoint de téléchargement authentifié, qui applique
+le contrôle d'accès par module (R-03).
+"""
+
 from django.contrib import admin
 from django.urls import include, path
 
@@ -12,6 +15,3 @@ urlpatterns = [
     path("api/", include("uploads.urls")),
     path("api/", include("versioning.urls")),
 ]
-
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

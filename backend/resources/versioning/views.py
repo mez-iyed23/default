@@ -1,5 +1,8 @@
 """Historique des versions d'une ressource (R-04) avec contrôle d'accès (R-03)."""
 
+import mimetypes
+
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -10,6 +13,7 @@ from rest_framework.views import APIView
 from access_control.permissions import verifier_consultation_module, verifier_depot_module
 from uploads.models import Resource
 
+from .models import ResourceVersion
 from .serializers import ResourceVersionSerializer, ResourceVersionUploadSerializer
 from .services import creer_version
 
@@ -43,3 +47,41 @@ class ResourceVersionListCreateView(APIView):
             ResourceVersionSerializer(version, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class ResourceVersionDownloadView(APIView):
+    """Téléchargement authentifié d'une version, avec le même contrôle R-03.
+
+    Le fichier n'est jamais exposé via MEDIA_URL : un étudiant non inscrit au
+    module reçoit un 403 même s'il connaît l'identifiant de la version.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk, version_number):
+        version = get_object_or_404(
+            ResourceVersion.objects.select_related("resource__module"),
+            resource_id=pk,
+            version_number=version_number,
+        )
+        # Même règle que la consultation : 403 si A1 non inscrit au module.
+        verifier_consultation_module(request.user, version.resource.module)
+
+        if not version.fichier:
+            raise Http404("Fichier introuvable.")
+
+        stockage = version.fichier.storage
+        if not stockage.exists(version.fichier.name):
+            raise Http404("Fichier introuvable sur le stockage.")
+
+        content_type = (
+            mimetypes.guess_type(version.nom_original)[0] or "application/octet-stream"
+        )
+        reponse = FileResponse(
+            stockage.open(version.fichier.name, "rb"),
+            as_attachment=True,
+            filename=version.nom_original,
+            content_type=content_type,
+        )
+        reponse["Cache-Control"] = "private, no-store"
+        return reponse

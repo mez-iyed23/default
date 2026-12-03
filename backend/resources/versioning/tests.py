@@ -7,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from rest_framework.test import APITestCase
 
-from access_control.models import Role, UserRole
+from access_control.models import Enrollment, ModuleGroup, Role, UserRole
 from organization.models import Module, Niveau, ResourceCategory, Specialite
 from uploads.models import Resource
 
@@ -97,3 +97,88 @@ class HistoriqueDeVersionsTests(APITestCase):
         )
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Resource.objects.get(pk=resource_id).nombre_versions, 1)
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class TelechargementProtegeTests(APITestCase):
+    """Le fichier n'est accessible que via un endpoint authentifié (R-03)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.enseignant = User.objects.create_user("enseignant", password="motdepasse")
+        UserRole.objects.create(user=cls.enseignant, role=Role.ENSEIGNANT)
+
+        cls.etudiant_inscrit = User.objects.create_user("inscrit", password="motdepasse")
+        UserRole.objects.create(user=cls.etudiant_inscrit, role=Role.ETUDIANT)
+
+        cls.etudiant_non_inscrit = User.objects.create_user("exclu", password="motdepasse")
+        UserRole.objects.create(user=cls.etudiant_non_inscrit, role=Role.ETUDIANT)
+
+        specialite = Specialite.objects.create(code="GL", nom="Génie logiciel")
+        niveau = Niveau.objects.create(specialite=specialite, code="L3", nom="Licence 3")
+        cls.module = Module.objects.create(
+            niveau=niveau, code="GL301", nom="Architecture logicielle"
+        )
+        cls.categorie = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+
+        groupe = ModuleGroup.objects.create(module=cls.module, nom="Groupe 1")
+        Enrollment.objects.create(etudiant=cls.etudiant_inscrit, groupe=groupe)
+
+    def setUp(self):
+        self.client.force_authenticate(self.enseignant)
+        self.resource_id = self._deposer()
+        self.version = Resource.objects.get(pk=self.resource_id).version_actuelle
+        self.url = f"/api/resources/{self.resource_id}/versions/1/download/"
+
+    def _deposer(self):
+        response = self.client.post(
+            "/api/resources/upload/",
+            {
+                "titre": "Chapitre 1",
+                "module": self.module.pk,
+                "categorie": self.categorie.pk,
+                "fichier": pdf(b"contenu protege"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data["id"]
+
+    def test_etudiant_non_inscrit_recoit_403(self):
+        self.client.force_authenticate(self.etudiant_non_inscrit)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
+
+    def test_etudiant_inscrit_telecharge_le_fichier(self):
+        self.client.force_authenticate(self.etudiant_inscrit)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"contenu protege")
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+
+    def test_enseignant_telecharge_le_fichier(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+
+    def test_visiteur_anonyme_refuse(self):
+        self.client.force_authenticate(None)
+        response = self.client.get(self.url)
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_l_url_media_directe_n_est_plus_servie(self):
+        self.client.force_authenticate(self.etudiant_non_inscrit)
+        response = self.client.get(f"/media/{self.version.fichier.name}")
+        self.assertEqual(response.status_code, 404)
+
+    def test_version_inexistante_retourne_404(self):
+        self.client.force_authenticate(self.etudiant_inscrit)
+        response = self.client.get(f"/api/resources/{self.resource_id}/versions/99/download/")
+        self.assertEqual(response.status_code, 404)
+
+    def test_historique_expose_l_endpoint_protege(self):
+        self.client.force_authenticate(self.etudiant_inscrit)
+        response = self.client.get(f"/api/resources/{self.resource_id}/versions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(self.url, response.data[0]["fichier_url"])
+        self.assertNotIn("/media/", response.data[0]["fichier_url"])
