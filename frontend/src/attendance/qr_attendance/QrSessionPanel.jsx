@@ -21,9 +21,17 @@ export default function QrSessionPanel({ sessionId }) {
       setRemaining(Math.max(0, Math.round(data.expires_in)));
       setError(null);
     } catch (err) {
-      setError(err.message);
+      // 409 : QR non demarre ou ferme (ex. feuille cloturee) -> panneau inactif.
+      if (err.status === 409) setState(null);
+      else setError(err.message);
     }
   }, [sessionId]);
+
+  // Reprise apres rechargement : si un QR est deja actif, on l'affiche.
+  useEffect(() => {
+    setState(null);
+    refresh();
+  }, [refresh]);
 
   const start = useCallback(async () => {
     if (!sessionId) return;
@@ -82,12 +90,15 @@ export default function QrSessionPanel({ sessionId }) {
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 p-4">
-        {state?.svg ? (
-          <div
-            className="h-48 w-48 sm:h-60 sm:w-60"
-            aria-label="QR code de presence"
-            dangerouslySetInnerHTML={{ __html: state.svg }}
-          />
+        {state?.data_url ? (
+          <div className="h-48 w-48 sm:h-60 sm:w-60">
+            {/* Image (data URL) plutot que du SVG injecte dans le DOM. */}
+            <img className="qr-image" src={state.data_url} alt="QR code de presence" />
+          </div>
+        ) : state ? (
+          <div className="flex h-48 w-48 items-center justify-center rounded-lg bg-slate-100 p-2 text-center text-xs text-slate-500 sm:h-60 sm:w-60">
+            Rendu QR indisponible sur le serveur (dependance qrcode manquante).
+          </div>
         ) : (
           <div className="flex h-48 w-48 items-center justify-center rounded-lg bg-slate-100 text-xs text-slate-500 sm:h-60 sm:w-60">
             QR code inactif

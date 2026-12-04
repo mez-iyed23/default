@@ -11,8 +11,15 @@ export default function useQrScanner({ onToken, fps = 4 } = {}) {
   const timerRef = useRef(null);
   const detectorRef = useRef(null);
   const lastTokenRef = useRef(null);
+  const busyRef = useRef(false);
+  const onTokenRef = useRef(onToken);
   const [active, setActive] = useState(false);
   const [error, setError] = useState(null);
+
+  // Toujours appeler le dernier callback (evite une fermeture perimee).
+  useEffect(() => {
+    onTokenRef.current = onToken;
+  }, [onToken]);
 
   const stop = useCallback(() => {
     if (timerRef.current) {
@@ -26,11 +33,14 @@ export default function useQrScanner({ onToken, fps = 4 } = {}) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    lastTokenRef.current = null;
+    busyRef.current = false;
     setActive(false);
   }, []);
 
   const start = useCallback(async () => {
     setError(null);
+    if (streamRef.current) return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setError("Ce navigateur ne permet pas l'acces a la camera.");
       return;
@@ -55,15 +65,19 @@ export default function useQrScanner({ onToken, fps = 4 } = {}) {
       setActive(true);
       timerRef.current = setInterval(async () => {
         const video = videoRef.current;
-        if (!video || video.readyState < 2 || !detectorRef.current) return;
+        // Une seule soumission a la fois : pas de requetes concurrentes.
+        if (busyRef.current || !video || video.readyState < 2 || !detectorRef.current) return;
+        busyRef.current = true;
         try {
           const codes = await detectorRef.current.detect(video);
           const value = codes?.[0]?.rawValue;
           if (!value || value === lastTokenRef.current) return;
           lastTokenRef.current = value;
-          onToken?.(value);
+          await onTokenRef.current?.(value);
         } catch {
           /* image non exploitable : on retente au tick suivant */
+        } finally {
+          busyRef.current = false;
         }
       }, Math.max(200, Math.round(1000 / fps)));
     } catch (err) {
@@ -74,7 +88,7 @@ export default function useQrScanner({ onToken, fps = 4 } = {}) {
       );
       stop();
     }
-  }, [fps, onToken, stop]);
+  }, [fps, stop]);
 
   useEffect(() => stop, [stop]);
 

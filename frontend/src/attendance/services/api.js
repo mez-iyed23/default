@@ -7,7 +7,12 @@
  *    ``/api/v1/auth/login/``) ou, a defaut, session Django + CSRF ;
  *  - erreurs au format partage ``{error: {code, message, details}}``.
  */
-const BASE = "/api/v1/attendance";
+const API_ROOT = "/api/v1";
+const BASE = `${API_ROOT}/attendance`;
+const TOKEN_KEY = "r2.token";
+
+/** Evenement emis quand le serveur repond 401 (jeton expire ou invalide). */
+export const UNAUTHORIZED_EVENT = "r2:unauthorized";
 
 //: Cles ou le shell peut deposer le jeton renvoye par /api/v1/auth/login/.
 const TOKEN_KEYS = ["r2.token", "authToken", "token"];
@@ -45,7 +50,23 @@ function errorMessage(data, status) {
   return `Erreur ${status}`;
 }
 
-async function request(path, { method = "GET", body, form } = {}) {
+export function storeToken(token) {
+  try {
+    if (token) window.localStorage.setItem(TOKEN_KEY, token);
+    else TOKEN_KEYS.forEach((key) => {
+      window.localStorage.removeItem(key);
+      window.sessionStorage.removeItem(key);
+    });
+  } catch {
+    // stockage indisponible : la session Django prend le relais.
+  }
+}
+
+export function hasToken() {
+  return Boolean(readToken());
+}
+
+async function request(path, { method = "GET", body, form, root = BASE } = {}) {
   const headers = { Accept: "application/json" };
   const token = readToken();
   if (token) {
@@ -61,12 +82,15 @@ async function request(path, { method = "GET", body, form } = {}) {
     payload = JSON.stringify(body);
   }
 
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await fetch(`${root}${path}`, {
     method,
     headers,
     body: payload,
     credentials: "same-origin",
   });
+  if (response.status === 401 && root === BASE) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
 
   const contentType = response.headers.get("Content-Type") || "";
   const data = contentType.includes("application/json")
@@ -112,6 +136,29 @@ async function download(path, fallbackName) {
   link.remove();
   URL.revokeObjectURL(blobUrl);
 }
+
+/** Socle P1 : authentification et structure academique. */
+export const authApi = {
+  async login(matricule, password) {
+    const data = await request("/auth/login/", {
+      method: "POST",
+      body: { matricule, password },
+      root: API_ROOT,
+    });
+    storeToken(data.token);
+    return data;
+  },
+  async logout() {
+    try {
+      await request("/auth/logout/", { method: "POST", body: {}, root: API_ROOT });
+    } finally {
+      storeToken("");
+    }
+  },
+  me: () => request("/auth/me/", { root: API_ROOT }),
+  /** Modules affectes a l'enseignant connecte pour l'annee courante. */
+  myModules: () => request("/teaching-assignments/my-modules/", { root: API_ROOT }),
+};
 
 export const attendanceApi = {
   listSessions: (params = {}) => request(`/sessions/?${new URLSearchParams(params)}`),
