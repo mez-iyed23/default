@@ -1,11 +1,13 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
+import RoleGuard, { RequireAuth } from "./components/RoleGuard";
 import { AuthProvider } from "./context/AuthContext";
 import MainLayout from "./layouts/MainLayout";
+import DashboardPage from "./pages/DashboardPage";
 import DesignSystemPage from "./pages/DesignSystemPage";
 import EmploiDuTempsPage from "./pages/EmploiDuTempsPage";
+import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
-import OverviewPage from "./pages/OverviewPage";
 import ResourcesPage from "./pages/ResourcesPage";
 import AttendancePage from "./pages/attendance/AttendancePage";
 import AttendanceQrPage from "./pages/attendance/AttendanceQrPage";
@@ -13,35 +15,88 @@ import AttendanceScanPage from "./pages/attendance/AttendanceScanPage";
 import JustificationsPage from "./pages/attendance/JustificationsPage";
 import JustificationsReviewPage from "./pages/attendance/JustificationsReviewPage";
 
+const TOUS_LES_ROLES = ["A1", "A2", "A3", "N1", "N2", "N3"];
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route element={<MainLayout />}>
-            <Route index element={<OverviewPage />} />
+          <Route path="login" element={<LoginPage />} />
+
+          <Route
+            element={
+              <RequireAuth>
+                <MainLayout />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<DashboardPage />} />
 
             {/* M1 — emploi du temps */}
             <Route path="emploi-du-temps" element={<EmploiDuTempsPage />} />
 
             {/* M2 — présences (routes convenues) */}
-            <Route path="attendance" element={<AttendancePage />} />
-            <Route path="attendance/qr" element={<AttendanceQrPage />} />
-            <Route path="attendance/qr/scan" element={<AttendanceScanPage />} />
+            <Route
+              path="attendance"
+              element={
+                <RoleGuard roles={["A2", "N1", "N2", "N3"]}>
+                  <AttendancePage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="attendance/qr"
+              element={
+                <RoleGuard roles={["A2"]}>
+                  <AttendanceQrPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="attendance/qr/scan"
+              element={
+                <RoleGuard roles={["A1"]}>
+                  <AttendanceScanPage />
+                </RoleGuard>
+              }
+            />
             <Route
               path="attendance/justifications"
-              element={<JustificationsPage />}
+              element={
+                <RoleGuard roles={["A1"]}>
+                  <JustificationsPage />
+                </RoleGuard>
+              }
             />
             <Route
               path="attendance/justifications/review"
-              element={<JustificationsReviewPage />}
+              element={
+                <RoleGuard roles={["N1", "N2", "N3"]}>
+                  <JustificationsReviewPage />
+                </RoleGuard>
+              }
             />
 
-            {/* M3 — ressources pédagogiques */}
-            <Route path="resources" element={<ResourcesPage />} />
+            {/* M3 — ressources pédagogiques (A3 exclu) */}
+            <Route
+              path="resources"
+              element={
+                <RoleGuard roles={["A1", "A2", "N1", "N2", "N3"]}>
+                  <ResourcesPage />
+                </RoleGuard>
+              }
+            />
 
             {/* Vue partagée du design system */}
-            <Route path="design-system" element={<DesignSystemPage />} />
+            <Route
+              path="design-system"
+              element={
+                <RoleGuard roles={TOUS_LES_ROLES}>
+                  <DesignSystemPage />
+                </RoleGuard>
+              }
+            />
 
             <Route path="*" element={<NotFoundPage />} />
           </Route>

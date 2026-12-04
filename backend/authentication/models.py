@@ -148,6 +148,14 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
         super().save(*args, **kwargs)
 
     # -- Affichage ----------------------------------------------------------
+    @property
+    def username(self) -> str:
+        """Alias de compatibilite : les modules M1/M2/M3 affichent ``username``.
+
+        L'identifiant de connexion reste le matricule (``USERNAME_FIELD``).
+        """
+        return self.matricule
+
     def get_full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
 

@@ -153,7 +153,9 @@ export async function request(
   }
 
   const methode = method.toUpperCase();
-  if (!SAFE_METHODS.includes(methode) && !token) {
+  // Le CSRF ne concerne que l'authentification par session : le jeton DRF
+  // (utilisé par défaut) n'en a pas besoin.
+  if (!SAFE_METHODS.includes(methode) && !token && AUTH_MODE === "session") {
     const csrf = (await ensureCsrfCookie()) || getCookie("csrftoken");
     if (csrf) entetes["X-CSRFToken"] = csrf;
   }

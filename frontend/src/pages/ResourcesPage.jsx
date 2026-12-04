@@ -103,8 +103,14 @@ export default function ResourcesPage() {
         if (listeCategories.length) setCategories(listeCategories);
         setSource(sourceDonnees());
 
+        // `?module=GL301` (ou son identifiant) vient du lien M1 « Ressources du module ».
+        const demande = new URLSearchParams(window.location.search).get("module");
         const parDefaut =
-          listeModules.find((module) => module.code === "GL301") ?? listeModules[0];
+          (demande &&
+            (listeModules.find((module) => module.code === demande) ||
+              listeModules.find((module) => String(module.id) === demande))) ||
+          listeModules.find((module) => module.code === "GL301") ||
+          listeModules[0];
         if (parDefaut) setModuleCode(parDefaut.code);
         else setChargement(false);
       } catch (error) {

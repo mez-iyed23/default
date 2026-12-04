@@ -72,6 +72,14 @@ INSTALLED_APPS = [
     "notifications",
     "integrations",
     "workflows",
+    # Modules metier partages
+    "organization",  # M3 — taxonomie des ressources
+    "access_control",  # M3 — groupes et inscriptions
+    "uploads",  # M3 — ressources pedagogiques
+    "versioning",  # M3 — versions et statistiques
+    "forum",  # M3 — questions par module
+    "timetable",  # M1 — emploi du temps
+    "attendance",  # M2 — presences
 ]
 
 MIDDLEWARE = [
@@ -268,11 +276,27 @@ SPECTACULAR_SETTINGS = {
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = get_list(
     "CORS_ALLOWED_ORIGINS",
-    ["http://localhost:5173", "http://127.0.0.1:5173"],
+    [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
+        "http://localhost:5175",
+        "http://127.0.0.1:5175",
+        "http://localhost:4173",
+        "http://127.0.0.1:4173",
+    ],
 )
 # Pratique en développement uniquement ; refusé par défaut hors DEBUG.
 CORS_ALLOW_ALL_ORIGINS = get_bool("CORS_ALLOW_ALL_ORIGINS", False) and DEBUG
 CSRF_TRUSTED_ORIGINS = get_list("CSRF_TRUSTED_ORIGINS", [])
+
+
+# ---------------------------------------------------------------------------
+# Dépôt de ressources (M3) : formats et taille maximale (R-01)
+# ---------------------------------------------------------------------------
+RESOURCE_ALLOWED_EXTENSIONS = ("pdf", "ppt", "pptx", "mp4")
+RESOURCE_MAX_UPLOAD_BYTES = get_int("RESOURCE_MAX_UPLOAD_BYTES", 100 * 1024 * 1024)
 
 
 # ---------------------------------------------------------------------------

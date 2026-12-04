@@ -1,16 +1,57 @@
-import { ScanLine } from "lucide-react";
+import { useState } from "react";
+import { ScanLine, Send } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
-import { Alert, Button, Card, StatusBadge } from "../../design_system";
+import { Alert, Button, Card } from "../../design_system";
+import { useAuth } from "../../context/AuthContext";
+import { scannerQr } from "../../services/attendanceApi";
 
 export default function AttendanceScanPage() {
+  const { isDemo } = useAuth();
+  const [token, setToken] = useState("");
+  const [resultat, setResultat] = useState(null);
+  const [erreur, setErreur] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  async function soumettre(event) {
+    event.preventDefault();
+    setErreur(null);
+    setResultat(null);
+    setEnvoi(true);
+    try {
+      setResultat(await scannerQr(token.trim()));
+      setToken("");
+    } catch (error) {
+      setErreur(
+        error?.status === 403
+          ? "Votre rôle ne permet pas le pointage étudiant."
+          : (error?.message ?? "Pointage refusé."),
+      );
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="M2 · Présences"
         title="Scanner un QR de présence"
-        description="Scannez le QR affiché par l'enseignant pendant la séance pour être marqué présent."
+        description="Saisissez le jeton affiché par l'enseignant pendant la séance pour être marqué présent."
       />
+
+      {erreur ? (
+        <Alert tone="error" title="Pointage refusé" className="mb-4">
+          {erreur}
+          {isDemo ? " Démarrez le backend Django pour un pointage réel." : ""}
+        </Alert>
+      ) : null}
+
+      {resultat ? (
+        <Alert tone="success" title="Présence enregistrée" className="mb-4">
+          {resultat.module_label ?? resultat.detail ?? "Votre présence a été enregistrée."}
+        </Alert>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" padded={false}>
@@ -19,24 +60,27 @@ export default function AttendanceScanPage() {
               <ScanLine aria-hidden="true" className="size-20" />
             </span>
             <p className="max-w-sm text-center text-sm text-slate-500">
-              L'accès à la caméra sera activé avec l'API M2. En attendant, vous
-              pouvez saisir le code affiché par l'enseignant.
+              Collez le jeton du QR affiché par l'enseignant. Le serveur vérifie
+              qu'il est actif et que vous êtes inscrit au groupe.
             </p>
-            <form
-              className="flex w-full max-w-sm flex-col gap-2 sm:flex-row"
-              onSubmit={(event) => event.preventDefault()}
-            >
+            <form className="flex w-full max-w-md flex-col gap-2 sm:flex-row" onSubmit={soumettre}>
               <label htmlFor="code-seance" className="sr-only">
-                Code de la séance
+                Jeton du QR
               </label>
               <input
                 id="code-seance"
                 name="code"
-                inputMode="numeric"
-                placeholder="Code à 6 chiffres"
-                className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                required
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                placeholder="Jeton affiché par l'enseignant"
+                className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 font-mono text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
               />
-              <Button type="submit" disabled title="Disponible avec l'API M2">
+              <Button
+                type="submit"
+                loading={envoi}
+                leftIcon={<Send aria-hidden="true" className="size-4" />}
+              >
                 Valider
               </Button>
             </form>
@@ -44,20 +88,10 @@ export default function AttendanceScanPage() {
         </Card>
 
         <Card title="Ma dernière présence">
-          <ul className="space-y-3 text-sm">
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-600">GL301 · TD</span>
-              <StatusBadge status="Présent" size="sm" />
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-600">GL301 · Cours</span>
-              <StatusBadge status="Présent" size="sm" />
-            </li>
-            <li className="flex items-center justify-between gap-2">
-              <span className="text-slate-600">GL302 · TP</span>
-              <StatusBadge status="Absent" size="sm" />
-            </li>
-          </ul>
+          <p className="text-sm text-slate-600">
+            L'historique de vos absences et justificatifs est disponible dans
+            « Mes justifications ».
+          </p>
           <Alert tone="info" title="Justificatif" className="mt-4">
             Une absence peut être justifiée depuis « Mes justifications ».
           </Alert>

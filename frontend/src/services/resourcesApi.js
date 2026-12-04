@@ -28,7 +28,7 @@
 
 import { ApiError, AUTH_MODE, api, getToken } from "./api";
 
-const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "true")
+const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
   .trim()
   .toLowerCase();
 
@@ -374,10 +374,15 @@ function listeDe(donnees) {
 /* -------------------------------------------------------------------------- */
 
 export async function listerModules() {
-  return avecRepli(
+  const modules = await avecRepli(
     async () => listeDe(await api.get("/modules/")),
     () => cloner(etat().modules),
   );
+  // P1 (`academic_structure.Module`) expose `name` ; l'UI M3 utilise `nom`.
+  return modules.map((module) => ({
+    ...module,
+    nom: module.nom ?? module.name ?? module.code,
+  }));
 }
 
 export async function listerCategories() {

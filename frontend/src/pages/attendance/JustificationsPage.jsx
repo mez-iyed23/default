@@ -1,52 +1,103 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Paperclip, Send } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
 import { Alert, Button, Card, DataTable, StatusBadge } from "../../design_system";
+import { useAuth } from "../../context/AuthContext";
+import { deposerJustificatif, mesAbsences } from "../../services/attendanceApi";
 
-const COLONNES = [
-  { key: "date", header: "Séance" },
-  { key: "module", header: "Module" },
-  {
-    key: "motif",
-    header: "Motif",
-    render: (ligne) => (
-      <span className="block max-w-52 truncate text-slate-600">{ligne.motif}</span>
-    ),
-  },
-  {
-    key: "statut",
-    header: "Statut",
-    render: (ligne) => <StatusBadge status={ligne.statut} size="sm" />,
-  },
-];
-
-const HISTORIQUE = [
-  {
-    id: 1,
-    date: "12 nov. 2026",
-    module: "GL301",
-    motif: "Certificat médical — grippe",
-    statut: "Accepté",
-  },
-  {
-    id: 2,
-    date: "05 nov. 2026",
-    module: "GL302",
-    motif: "Convocation administrative",
-    statut: "En attente",
-  },
-  {
-    id: 3,
-    date: "22 oct. 2026",
-    module: "GL301",
-    motif: "Panne de transport",
-    statut: "Rejeté",
-  },
-];
+const STATUTS = {
+  NONE: "Absent",
+  PENDING: "En attente",
+  JUSTIFIED: "Justifié",
+  UNJUSTIFIED: "Rejeté",
+};
 
 export default function JustificationsPage() {
-  const [envoye, setEnvoye] = useState(false);
+  const { isDemo } = useAuth();
+  const [absences, setAbsences] = useState([]);
+  const [chargement, setChargement] = useState(true);
+  const [erreur, setErreur] = useState(null);
+  const [message, setMessage] = useState(null);
+
+  const [recordId, setRecordId] = useState("");
+  const [motif, setMotif] = useState("");
+  const [fichier, setFichier] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  async function charger() {
+    setChargement(true);
+    setErreur(null);
+    try {
+      const donnees = await mesAbsences();
+      setAbsences(Array.isArray(donnees?.absences) ? donnees.absences : []);
+    } catch (error) {
+      setErreur(
+        error?.status === 403
+          ? "Votre rôle ne permet pas de consulter des absences."
+          : (error?.message ?? "Absences indisponibles."),
+      );
+      setAbsences([]);
+    } finally {
+      setChargement(false);
+    }
+  }
+
+  useEffect(() => {
+    charger();
+  }, []);
+
+  const justifiables = absences.filter((absence) => absence.can_submit);
+
+  useEffect(() => {
+    if (!recordId && justifiables.length) setRecordId(String(justifiables[0].record_id));
+  }, [justifiables, recordId]);
+
+  async function soumettre(event) {
+    event.preventDefault();
+    setErreur(null);
+    setMessage(null);
+    setEnvoi(true);
+    try {
+      await deposerJustificatif(Number(recordId), { reason: motif, document: fichier });
+      setMessage("Justificatif transmis : il est en attente de décision du département (N1).");
+      setMotif("");
+      setFichier(null);
+      await charger();
+    } catch (error) {
+      setErreur(error?.message ?? "Envoi impossible.");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  const colonnes = [
+    {
+      key: "session_date",
+      header: "Séance",
+      render: (absence) => (
+        <span className="whitespace-nowrap text-slate-700">
+          {absence.session_date} — {absence.module_label}
+        </span>
+      ),
+    },
+    {
+      key: "justification",
+      header: "Motif",
+      render: (absence) => (
+        <span className="block max-w-56 truncate text-slate-600">
+          {absence.justification?.reason ?? "—"}
+        </span>
+      ),
+    },
+    {
+      key: "absence_state",
+      header: "Statut",
+      render: (absence) => (
+        <StatusBadge status={STATUTS[absence.absence_state] ?? "En attente"} size="sm" />
+      ),
+    },
+  ];
 
   return (
     <>
@@ -56,99 +107,98 @@ export default function JustificationsPage() {
         description="Déposez un justificatif pour une absence ; le chef de département (N1) le valide."
       />
 
-      {envoye ? (
-        <Alert
-          tone="success"
-          title="Justificatif transmis"
-          className="mb-4"
-          onDismiss={() => setEnvoye(false)}
-        >
-          La demande apparaîtra en « En attente » jusqu'à la décision de N1.
+      {erreur ? (
+        <Alert tone="error" title="Action impossible" className="mb-4">
+          {erreur}
+          {isDemo ? " Démarrez le backend Django pour vos absences réelles." : ""}
+        </Alert>
+      ) : null}
+      {message ? (
+        <Alert tone="success" title="Justificatif transmis" className="mb-4" onDismiss={() => setMessage(null)}>
+          {message}
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <Card
-          title="Nouveau justificatif"
-          subtitle="PDF ou image, 5 Mo maximum"
-          className="xl:col-span-2"
-        >
-          <form
-            className="space-y-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setEnvoye(true);
-            }}
-          >
-            <div>
-              <label
-                htmlFor="seance"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Séance concernée
-              </label>
-              <select
-                id="seance"
-                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
-                defaultValue="GL301 · TD du 19 nov."
-              >
-                <option>GL301 · TD du 19 nov.</option>
-                <option>GL302 · TP du 21 nov.</option>
-              </select>
-            </div>
+        <Card title="Nouveau justificatif" subtitle="PDF, 5 Mo maximum" className="xl:col-span-2">
+          {justifiables.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Aucune absence à justifier pour le moment.
+            </p>
+          ) : (
+            <form className="space-y-3" onSubmit={soumettre}>
+              <div>
+                <label htmlFor="seance" className="mb-1 block text-xs font-medium text-slate-600">
+                  Séance concernée
+                </label>
+                <select
+                  id="seance"
+                  value={recordId}
+                  onChange={(event) => setRecordId(event.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                >
+                  {justifiables.map((absence) => (
+                    <option key={absence.record_id} value={absence.record_id}>
+                      {absence.session_date} — {absence.module_label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div>
-              <label
-                htmlFor="motif"
-                className="mb-1 block text-xs font-medium text-slate-600"
-              >
-                Motif
-              </label>
-              <textarea
-                id="motif"
-                rows={3}
-                required
-                placeholder="Décrivez brièvement la raison de l'absence…"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
-              />
-            </div>
+              <div>
+                <label htmlFor="motif" className="mb-1 block text-xs font-medium text-slate-600">
+                  Motif
+                </label>
+                <textarea
+                  id="motif"
+                  rows={3}
+                  required
+                  value={motif}
+                  onChange={(event) => setMotif(event.target.value)}
+                  placeholder="Décrivez brièvement la raison de l'absence…"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                />
+              </div>
 
-            <div>
-              <span className="mb-1 block text-xs font-medium text-slate-600">
-                Pièce jointe
-              </span>
-              <label
-                htmlFor="piece-jointe"
-                className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-xs text-slate-500 transition hover:border-brand-300 hover:bg-brand-50/40"
-              >
-                <Paperclip aria-hidden="true" className="size-4" />
-                Choisir un fichier
-              </label>
-              <input id="piece-jointe" type="file" className="sr-only" />
-            </div>
+              <div>
+                <span className="mb-1 block text-xs font-medium text-slate-600">Pièce jointe</span>
+                <label
+                  htmlFor="piece-jointe"
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-xs text-slate-500 transition hover:border-brand-300 hover:bg-brand-50/40"
+                >
+                  <Paperclip aria-hidden="true" className="size-4" />
+                  {fichier ? fichier.name : "Choisir un fichier PDF"}
+                </label>
+                <input
+                  id="piece-jointe"
+                  type="file"
+                  accept="application/pdf"
+                  className="sr-only"
+                  onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
+                />
+              </div>
 
-            <Button
-              type="submit"
-              fullWidth
-              leftIcon={<Send aria-hidden="true" className="size-4" />}
-            >
-              Envoyer le justificatif
-            </Button>
-          </form>
+              <Button
+                type="submit"
+                fullWidth
+                loading={envoi}
+                leftIcon={<Send aria-hidden="true" className="size-4" />}
+              >
+                Envoyer le justificatif
+              </Button>
+            </form>
+          )}
         </Card>
 
-        <Card
-          title="Historique"
-          subtitle="Vos trois dernières demandes"
-          className="xl:col-span-3"
-          padded={false}
-        >
+        <Card title="Historique" subtitle="Vos absences" className="xl:col-span-3" padded={false}>
           <div className="p-3 sm:p-4">
             <DataTable
-              columns={COLONNES}
-              rows={HISTORIQUE}
-              caption="Historique des justificatifs"
-              emptyMessage="Aucun justificatif déposé."
+              columns={colonnes}
+              rows={absences}
+              rowKey="record_id"
+              loading={chargement}
+              caption="Historique des absences"
+              emptyMessage="Aucune absence enregistrée."
             />
           </div>
         </Card>

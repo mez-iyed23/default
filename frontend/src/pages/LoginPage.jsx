@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { GraduationCap, LogIn, ShieldCheck } from "lucide-react";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+
+import { Alert, Button } from "../design_system";
+import { useAuth } from "../context/AuthContext";
+
+/**
+ * Connexion au socle P1 : `POST /api/v1/auth/login/` avec le matricule.
+ *
+ * En aperçu hors ligne (`VITE_DEMO_MODE=true`), le formulaire ouvre directement
+ * le profil de démonstration ; sinon les identifiants sont réellement vérifiés
+ * par Django et le jeton DRF est conservé par le client API.
+ */
+export default function LoginPage() {
+  const { login, isAuthenticated, isLoading, isDemo, mode } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [matricule, setMatricule] = useState("");
+  const [password, setPassword] = useState("");
+  const [erreur, setErreur] = useState(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  const destination = location.state?.from ?? "/";
+
+  if (!isLoading && isAuthenticated) {
+    return <Navigate to={destination} replace />;
+  }
+
+  async function soumettre(event) {
+    event.preventDefault();
+    setErreur(null);
+    setEnvoi(true);
+    try {
+      await login({ matricule: matricule.trim(), password });
+      navigate(destination, { replace: true });
+    } catch (error) {
+      setErreur(
+        error?.status === 401
+          ? "Matricule ou mot de passe incorrect."
+          : (error?.message ?? "Connexion impossible."),
+      );
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  return (
+    <div className="grid min-h-dvh place-items-center bg-slate-50 px-4 py-10">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-2xl bg-brand-600 text-white">
+            <GraduationCap aria-hidden="true" className="size-6" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Espace pédagogique</p>
+            <p className="text-xs text-slate-500">R2 Pédagogie — socle P1</p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h1 className="text-lg font-semibold text-slate-900">Connexion</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Utilisez votre matricule et votre mot de passe.
+          </p>
+
+          {isDemo ? (
+            <Alert tone="warning" title="Aperçu local" className="mt-4">
+              L'API Django n'est pas joignable : la connexion ouvre le profil de
+              démonstration ({mode}). Démarrez le backend pour une authentification
+              réelle.
+            </Alert>
+          ) : null}
+
+          {erreur ? (
+            <Alert tone="error" title="Connexion refusée" className="mt-4">
+              {erreur}
+            </Alert>
+          ) : null}
+
+          <form className="mt-5 space-y-4" onSubmit={soumettre}>
+            <div>
+              <label htmlFor="matricule" className="mb-1 block text-xs font-medium text-slate-600">
+                Matricule
+              </label>
+              <input
+                id="matricule"
+                name="matricule"
+                autoComplete="username"
+                required
+                value={matricule}
+                onChange={(event) => setMatricule(event.target.value)}
+                placeholder="ENS-0042"
+                className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="password" className="mb-1 block text-xs font-medium text-slate-600">
+                Mot de passe
+              </label>
+              <input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="••••••••"
+                className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              fullWidth
+              loading={envoi}
+              leftIcon={<LogIn aria-hidden="true" className="size-4" />}
+            >
+              Se connecter
+            </Button>
+          </form>
+
+          <p className="mt-5 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
+            <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            Les rôles (A1, A2, A3, N1, N2, N3) sont attribués par le backend : le
+            client ne fait qu'afficher ceux qui sont accordés.
+          </p>
+        </div>
+
+        <p className="mt-4 text-center text-xs text-slate-400">
+          Jeu de démonstration : <code>python manage.py seed_demo</code> — mot de passe{" "}
+          <code>demo12345</code>.
+        </p>
+      </div>
+    </div>
+  );
+}

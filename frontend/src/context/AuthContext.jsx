@@ -58,10 +58,13 @@ export const DEMO_USERS = {
   },
 };
 
-const DEMO_MODE_ACTIF = String(import.meta.env.VITE_DEMO_MODE ?? "true") !== "false";
+const MODE_DEMO_CONFIGURE = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
+  .trim()
+  .toLowerCase();
+/** `false` désactive tout repli : seul le backend P1 fait foi. */
+const DEMO_MODE_ACTIF = MODE_DEMO_CONFIGURE !== "false";
 /** `true` : aperçu hors ligne, aucun appel réseau (pas d'erreur console). */
-const DEMO_HORS_LIGNE =
-  String(import.meta.env.VITE_DEMO_MODE ?? "true").trim().toLowerCase() === "true";
+const DEMO_HORS_LIGNE = MODE_DEMO_CONFIGURE === "true";
 const AUTH_ME_PATH = import.meta.env.VITE_AUTH_ME_PATH || "/auth/me/";
 const AUTH_LOGIN_PATH = import.meta.env.VITE_AUTH_LOGIN_PATH || "/auth/login/";
 const AUTH_LOGOUT_PATH = import.meta.env.VITE_AUTH_LOGOUT_PATH || "/auth/logout/";
@@ -90,24 +93,36 @@ function normaliserRoles(brut) {
   );
 }
 
-/** Tolère les différentes formes renvoyées par P1 (`UserRole`, profil aplati...). */
+/**
+ * Tolere les differentes formes renvoyees par P1 :
+ *   * `/auth/login/`  -> `{ token, user: {...} }` ;
+ *   * `/auth/me/`     -> `{ user: {...}, roles: ["A2"], permissions: [...] }` ;
+ *   * profil aplati   -> `{ matricule, roles: [...] }`.
+ */
 export function normaliserUtilisateur(profil = {}) {
+  const source = profil.user ?? profil.utilisateur ?? profil;
   const roles = normaliserRoles(
-    profil.roles ?? profil.role_assignments ?? profil.role ?? [],
+    source.roles ??
+      profil.roles ??
+      source.role_codes ??
+      source.role_assignments ??
+      source.role ??
+      [],
   );
   const nomComplet =
-    profil.full_name ||
-    [profil.first_name, profil.last_name].filter(Boolean).join(" ").trim() ||
-    profil.username ||
+    source.full_name ||
+    source.nom_complet ||
+    [source.first_name, source.last_name].filter(Boolean).join(" ").trim() ||
+    source.username ||
     "Utilisateur";
 
   return {
-    matricule: String(profil.matricule ?? profil.username ?? profil.id ?? "—"),
+    matricule: String(source.matricule ?? source.username ?? source.id ?? "—"),
     full_name: nomComplet,
-    email: profil.email ?? "",
+    email: source.email ?? "",
     roles,
-    departement: profil.departement ?? profil.department ?? "",
-    photo_url: profil.photo_url ?? null,
+    departement: source.departement ?? source.department ?? "",
+    photo_url: source.photo_url ?? null,
   };
 }
 
@@ -167,13 +182,12 @@ export function AuthProvider({ children, demoUser = "direction" }) {
         if (!annule) appliquerUtilisateur(profil, "session");
       } catch (erreur) {
         if (annule) return;
-        if (DEMO_MODE_ACTIF) {
+        // `status` absent = erreur réseau : le backend n'est pas joignable, on
+        // bascule sur l'aperçu local. Un 401 signifie au contraire que l'API
+        // répond : l'utilisateur n'est simplement pas connecté.
+        if (DEMO_MODE_ACTIF && !erreur?.status) {
           appliquerDemo();
-          setError(
-            erreur?.status
-              ? `Aperçu local : API d'authentification indisponible (${erreur.status}).`
-              : "Aperçu local : API d'authentification injoignable.",
-          );
+          setError("Aperçu local : API d'authentification injoignable.");
         } else {
           setUser(null);
           setActiveRole(null);
@@ -207,27 +221,35 @@ export function AuthProvider({ children, demoUser = "direction" }) {
 
   const login = useCallback(
     async ({ matricule, password } = {}) => {
-      if (mode === "demo" || DEMO_MODE_ACTIF) {
+      if (DEMO_HORS_LIGNE) {
         // Aperçu local : aucun mot de passe n'est vérifié ici (le backend le fait).
         appliquerDemo();
         return { demo: true };
       }
 
-      const reponse = await api.post(AUTH_LOGIN_PATH, {
-        matricule,
-        username: matricule,
-        password,
-      });
+      try {
+        const reponse = await api.post(AUTH_LOGIN_PATH, {
+          matricule,
+          password,
+        });
 
-      if (reponse?.token) api.setToken(reponse.token);
+        if (reponse?.token) api.setToken(reponse.token);
 
-      const profil = reponse?.user ?? reponse?.utilisateur ?? null;
-      if (profil) return appliquerUtilisateur(profil, "session");
+        const profil = reponse?.user ?? reponse?.utilisateur ?? null;
+        if (profil) return appliquerUtilisateur(profil, "session");
 
-      const complet = await api.get(AUTH_ME_PATH);
-      return appliquerUtilisateur(complet, "session");
+        const complet = await api.get(AUTH_ME_PATH);
+        return appliquerUtilisateur(complet, "session");
+      } catch (erreur) {
+        // Backend injoignable : repli sur l'aperçu local (mode `auto` seul).
+        if (DEMO_MODE_ACTIF && !erreur?.status) {
+          appliquerDemo();
+          return { demo: true };
+        }
+        throw erreur;
+      }
     },
-    [appliquerDemo, appliquerUtilisateur, mode],
+    [appliquerDemo, appliquerUtilisateur],
   );
 
   const logout = useCallback(async () => {
@@ -238,13 +260,10 @@ export function AuthProvider({ children, demoUser = "direction" }) {
     } finally {
       api.clearToken();
       memoriserRole(null);
-      if (DEMO_MODE_ACTIF) {
-        appliquerDemo();
-      } else {
-        setUser(null);
-        setActiveRole(null);
-        setStatus("anonymous");
-      }
+      setUser(null);
+      setActiveRole(null);
+      setStatus("anonymous");
+      setMode("session");
     }
   }, [appliquerDemo]);
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.contrib.auth import authenticate, get_user_model, login as django_login, logout as django_logout
 from django.db import transaction
+from django.middleware.csrf import get_token
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status, viewsets
@@ -33,6 +34,7 @@ from .serializers import (
 
 __all__ = [
     "ChangePasswordView",
+    "CsrfView",
     "LoginView",
     "LogoutView",
     "MeView",
@@ -107,6 +109,26 @@ class LoginView(APIView):
             {"token": token.key, "user": UserSerializer(user).data},
             status=status.HTTP_200_OK,
         )
+
+
+class CsrfView(APIView):
+    """Pose le cookie ``csrftoken`` pour les clients en mode session.
+
+    Le frontend (`frontend/src/services/api.js`) appelle cette route avant ses
+    requêtes mutantes lorsque l'authentification se fait par session Django.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    @extend_schema(
+        tags=["Authentification"],
+        summary="Cookie CSRF",
+        request=None,
+        responses={200: OpenApiResponse(description="Cookie CSRF posé.")},
+    )
+    def get(self, request):
+        return Response({"csrfToken": get_token(request)})
 
 
 class LogoutView(APIView):
