@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from django.db.models import OuterRef, QuerySet, Subquery
+from django.apps import apps
+from django.db.models import BooleanField, Exists, OuterRef, QuerySet, Subquery, Value
 
 from rest_framework.exceptions import ValidationError
 
@@ -51,6 +52,14 @@ def parse_date(params, name: str, *, required: bool = False):
 ACTIVE_MAKEUP_STATUSES = (SessionStatus.DRAFT, SessionStatus.PUBLISHED, SessionStatus.REQUESTED)
 
 
+def _attendance_sheet_flag():
+    """Vrai si P3 a ouvert une feuille de presence liee a la seance (lecture seule)."""
+    if not apps.is_installed("attendance"):
+        return Value(False, output_field=BooleanField())
+    sheets = apps.get_model("attendance", "AttendanceSession").objects.filter(timetable_session_id=OuterRef("pk"))
+    return Exists(sheets)
+
+
 def base_queryset() -> QuerySet:
     active_makeup = ScheduleSession.objects.filter(
         original_session=OuterRef("pk"), status__in=ACTIVE_MAKEUP_STATUSES
@@ -58,7 +67,7 @@ def base_queryset() -> QuerySet:
     return ScheduleSession.objects.select_related(
         "module__teaching_unit__program", "program", "semester", "academic_year", "teacher", "room",
         "original_session",
-    ).annotate(active_makeup_id=Subquery(active_makeup))
+    ).annotate(active_makeup_id=Subquery(active_makeup), has_attendance_sheet=_attendance_sheet_flag())
 
 
 def filtered(params, user) -> QuerySet:

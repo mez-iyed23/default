@@ -10,13 +10,14 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from django.apps import apps
 from django.db.models import Q, QuerySet
 
 from academic_structure.models import Program, StudentEnrollment
 from authorization.services import active_grants, has_any_role
 from core.exceptions import PermissionDeniedError
 
-from .constants import ADMIN_ROLES, STUDENT, TEACHER, SessionStatus
+from .constants import ADMIN_ROLES, CORRECTION_ROLES, STUDENT, TEACHER, PublicationStatus, SessionStatus
 
 
 def _authenticated(user: Any) -> bool:
@@ -104,3 +105,62 @@ def visible_sessions(queryset: QuerySet, user: Any) -> QuerySet:
 
 def can_read_schedule(user: Any) -> bool:
     return is_superuser(user) or has_role(user, (STUDENT, TEACHER, *ADMIN_ROLES))
+
+
+def _has_attendance_sheet(session) -> bool:
+    flag = getattr(session, "has_attendance_sheet", None)
+    if flag is not None:
+        return bool(flag)
+    if not apps.is_installed("attendance"):
+        return False
+    return apps.get_model("attendance", "AttendanceSession").objects.filter(timetable_session_id=session.pk).exists()
+
+
+def move_permission(user: Any, session, cache: dict | None = None) -> dict:
+    """Indication (non autoritaire) : l'utilisateur peut-il deplacer la seance ?
+
+    Reprend les regles de ``update_session`` pour que l'interface ne propose
+    que des deplacements que le serveur acceptera ; le PATCH reste seul juge.
+    ``cache`` evite de refaire les memes requetes pour une liste de seances.
+    """
+    cache = {} if cache is None else cache
+
+    def deny(reason: str) -> dict:
+        return {"allowed": False, "requires_reason": False, "reason": reason}
+
+    if "is_admin" not in cache:
+        cache["is_admin"] = is_superuser(user) or has_role(user, ADMIN_ROLES)
+    if not cache["is_admin"]:
+        return deny("Consultation seule.")
+
+    def program_role(codes) -> bool:
+        key = (tuple(codes), session.program_id)
+        if key not in cache:
+            cache[key] = has_program_role(user, codes, session.program)
+        return cache[key]
+
+    sheet = "Une feuille de presence (P3) existe deja : la seance ne peut plus etre deplacee."
+    if session.status == SessionStatus.DRAFT:
+        if not program_role(ADMIN_ROLES):
+            return deny("Ce parcours ne fait pas partie de votre perimetre.")
+        if "frozen" not in cache:
+            from .models import TimetablePublication
+
+            frozen = set()
+            for ids in TimetablePublication.objects.filter(status=PublicationStatus.PENDING).values_list(
+                "session_ids", flat=True
+            ):
+                frozen.update(ids or [])
+            cache["frozen"] = frozen
+        if session.pk in cache["frozen"]:
+            return deny("Seance en cours de validation pour publication.")
+        if _has_attendance_sheet(session):
+            return deny(sheet)
+        return {"allowed": True, "requires_reason": False, "reason": ""}
+    if session.status == SessionStatus.PUBLISHED:
+        if not program_role(CORRECTION_ROLES):
+            return deny("Emploi du temps publie : seule une correction N2/N3 motivee est possible.")
+        if _has_attendance_sheet(session):
+            return deny(sheet)
+        return {"allowed": True, "requires_reason": True, "reason": ""}
+    return deny(f"Une seance au statut « {session.get_status_display()} » ne peut pas etre deplacee.")

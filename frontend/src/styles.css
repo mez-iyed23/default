@@ -249,3 +249,29 @@ input, select, textarea { max-width: 100%; }
   .card, .week-day, .schedule-card { box-shadow: none; break-inside: avoid; }
   .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
 }
+
+/* M1 - glisser-deposer de l'emploi du temps. */
+.schedule-card-wrapper.is-draggable > .schedule-card { cursor: grab; position: relative; padding-left: 18px; }
+.schedule-card-wrapper.is-draggable > .schedule-card::before { content: "::"; position: absolute; left: 6px; top: 8px; color: #94a3b8; font-weight: 700; letter-spacing: -1px; }
+.schedule-card-wrapper.is-draggable > .schedule-card:hover { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18); }
+.schedule-card-wrapper.is-draggable:active > .schedule-card { cursor: grabbing; }
+.schedule-card-wrapper.is-moving > .schedule-card { opacity: 0.45; border-style: dashed; }
+.schedule-card-pending { display: flex; flex-direction: column; gap: 2px; }
+.schedule-card-pending > .schedule-card { border: 2px dashed #0284c7; background: #f0f9ff; animation: m1-pulse 1.2s ease-in-out infinite; }
+@keyframes m1-pulse { 50% { opacity: 0.6; } }
+.drop-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; padding: 4px; border-radius: 8px; background: white; border: 1px dashed #cbd5e1; }
+.drop-zone { display: flex; justify-content: center; gap: 2px; padding: 4px 2px; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums; user-select: none; }
+.drop-zone.is-valid { border: 1px dashed #059669; background: #ecfdf5; color: #065f46; }
+.drop-zone.is-valid.is-hover { background: #059669; color: white; border-style: solid; }
+.drop-zone.is-invalid { border: 1px solid #fecdd3; color: #9f1239; cursor: not-allowed; background: repeating-linear-gradient(45deg, #fff1f2, #fff1f2 4px, #ffe4e6 4px, #ffe4e6 8px); }
+.drop-zone.is-current { border: 1px solid #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+@media (pointer: coarse) {
+  /* Tactile : le glisser natif n'est pas fiable ; le bouton « Deplacer » sert d'alternative. */
+  .drag-hint { display: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card { padding-left: 8px; cursor: default; }
+}
+@media print {
+  .drop-zones, .drag-hint, .schedule-card-pending { display: none !important; }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+}

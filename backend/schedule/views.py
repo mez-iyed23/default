@@ -83,8 +83,13 @@ def visible_session(request, pk) -> ScheduleSession:
     return get_object_or_404(visible_sessions(base_queryset(), request.user), pk=pk)
 
 
-def _serialize(sessions) -> list:
-    return ScheduleSessionSerializer(sessions, many=True).data
+def _serialize(sessions, request=None) -> list:
+    context = {"request": request} if request is not None else {}
+    return ScheduleSessionSerializer(sessions, many=True, context=context).data
+
+
+def _one(session, request) -> dict:
+    return ScheduleSessionSerializer(session, context={"request": request}).data
 
 
 # --------------------------------------------------------------------------- salles
@@ -184,7 +189,7 @@ class SessionListCreateView(generics.ListAPIView):
         serializer.is_valid(raise_exception=True)
         created = create_sessions(actor=request.user, data=serializer.validated_data, request=request)
         return Response(
-            {"count": len(created), "results": _serialize(created)}, status=status.HTTP_201_CREATED
+            {"count": len(created), "results": _serialize(created, request)}, status=status.HTTP_201_CREATED
         )
 
 
@@ -193,7 +198,7 @@ class SessionDetailView(APIView):
 
     def get(self, request, pk):
         ensure_reader(request.user)
-        return Response(ScheduleSessionSerializer(visible_session(request, pk)).data)
+        return Response(_one(visible_session(request, pk), request))
 
     def patch(self, request, pk):
         ensure_admin(request.user)
@@ -203,7 +208,7 @@ class SessionDetailView(APIView):
         data = dict(serializer.validated_data)
         reason = data.pop("change_reason", "")
         session = update_session(actor=request.user, session=session, data=data, reason=reason, request=request)
-        return Response(ScheduleSessionSerializer(visible_session(request, session.pk)).data)
+        return Response(_one(visible_session(request, session.pk), request))
 
     def delete(self, request, pk):
         ensure_admin(request.user)
@@ -222,7 +227,7 @@ class SessionCancelView(APIView):
             actor=request.user, session=visible_session(request, pk),
             reason=body.validated_data["reason"], request=request,
         )
-        return Response(ScheduleSessionSerializer(session).data)
+        return Response(_one(session, request))
 
 
 class ConflictCheckView(APIView):
@@ -265,7 +270,7 @@ class MakeupCreateView(APIView):
         makeup = create_makeup(
             actor=user, original=visible_session(request, pk), data=serializer.validated_data, request=request
         )
-        return Response(ScheduleSessionSerializer(makeup).data, status=status.HTTP_201_CREATED)
+        return Response(_one(makeup, request), status=status.HTTP_201_CREATED)
 
 
 class MakeupDecisionView(APIView):
@@ -282,7 +287,7 @@ class MakeupDecisionView(APIView):
             reason=serializer.validated_data["reason"],
             request=request,
         )
-        return Response(ScheduleSessionSerializer(makeup).data)
+        return Response(_one(makeup, request))
 
 
 # --------------------------------------------------------------------------- vues d'emploi du temps
@@ -302,7 +307,7 @@ class WeekTimetableView(APIView):
         for offset in range(7):
             current = monday + timedelta(days=offset)
             days[current] = []
-        data = _serialize(sessions)
+        data = _serialize(sessions, request)
         for session, item in zip(sessions, data):
             days[session.date].append(item)
         return Response(
@@ -372,7 +377,7 @@ class SemesterTimetableView(APIView):
             raise ValidationError({"semester": ["Ce parametre est obligatoire."]})
         semester = get_object_or_404(Semester.objects.select_related("program", "academic_year"), pk=semester_id)
         sessions = list(filtered(request.query_params, request.user))
-        data = _serialize(sessions)
+        data = _serialize(sessions, request)
         weeks: OrderedDict = OrderedDict()
         for session, item in zip(sessions, data):
             monday, _ = week_bounds(session.date)

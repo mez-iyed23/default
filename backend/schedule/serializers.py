@@ -8,6 +8,7 @@ from authentication.models import User
 
 from .constants import RoomKind, SessionType
 from .models import Room, ScheduleSession, TimetablePublication
+from .permissions import _has_attendance_sheet, move_permission
 
 GROUP_LABEL_RE = r"^[A-Za-z0-9_-]{0,16}$"
 
@@ -57,6 +58,8 @@ class ScheduleSessionSerializer(serializers.ModelSerializer):
     session_date = serializers.DateField(source="date", read_only=True)
     original = SessionSummarySerializer(source="original_session", read_only=True)
     active_makeup_id = serializers.SerializerMethodField()
+    has_attendance_sheet = serializers.SerializerMethodField()
+    can_move = serializers.SerializerMethodField()
 
     class Meta:
         model = ScheduleSession
@@ -68,6 +71,7 @@ class ScheduleSessionSerializer(serializers.ModelSerializer):
             "status", "status_label", "is_locked", "notes", "series_id",
             "is_makeup", "original_session", "original", "active_makeup_id", "makeup_reason", "decision_reason",
             "cancellation_reason", "published_at", "cancelled_at", "revision",
+            "has_attendance_sheet", "can_move",
             "slot", "session_date", "created_at", "updated_at",
         )
         read_only_fields = fields
@@ -84,6 +88,17 @@ class ScheduleSessionSerializer(serializers.ModelSerializer):
 
     def get_weekday(self, obj) -> int:
         return obj.date.isoweekday()
+
+    def get_has_attendance_sheet(self, obj) -> bool:
+        return _has_attendance_sheet(obj)
+
+    def get_can_move(self, obj) -> dict | None:
+        """Indication pour le glisser-deposer (le serveur revalide tout au PATCH)."""
+        request = self.context.get("request")
+        if request is None:
+            return None
+        cache = self.context.setdefault("_move_cache", {})
+        return move_permission(request.user, obj, cache)
 
     def get_active_makeup_id(self, obj) -> int | None:
         if hasattr(obj, "active_makeup_id"):

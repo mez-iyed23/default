@@ -5,8 +5,11 @@ import WeekTimetable from "../calendar/WeekTimetable";
 import scheduleApi from "../services/api";
 import SessionForm from "../sessions/SessionForm";
 import MakeupForm from "../sessions/MakeupForm";
+import MoveDialog from "../sessions/MoveDialog";
+import { canDrag, conflictPayload, performMove } from "../calendar/dragMove";
 import {
   addDays,
+  ConflictList,
   formatDate,
   Modal,
   Notice,
@@ -50,6 +53,9 @@ export default function TimetablePage({ profile }) {
   const [notice, setNotice] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [exporting, setExporting] = useState(false);
+  const [pendingMove, setPendingMove] = useState(null);
+  const [moving, setMoving] = useState(false);
+  const [moveConflicts, setMoveConflicts] = useState([]);
 
   // Listes de choix des filtres (structure P1 + salles M1).
   useEffect(() => {
@@ -137,6 +143,59 @@ export default function TimetablePage({ profile }) {
     }
   };
 
+  const moved = (session) => {
+    setDialog(null);
+    setMoveConflicts([]);
+    setNotice(
+      `Seance deplacee au ${formatDate(session.date)} ${session.start_time}-${session.end_time}${
+        session.status === "PUBLISHED" ? " ; enseignant et etudiants notifies." : "."
+      }`,
+    );
+    load();
+  };
+
+  const moveFailed = (result) => {
+    setMoveConflicts(result.conflicts || []);
+    setError(
+      result.conflicts?.length
+        ? "Deplacement refuse : la seance est restee a sa place d'origine."
+        : `Deplacement refuse : ${result.message}. La seance est restee a sa place d'origine.`,
+    );
+  };
+
+  // Depot sur la grille : brouillon -> verification puis enregistrement direct ;
+  // seance publiee -> verification puis confirmation avec motif (MoveDialog).
+  const handleDrop = async (session, target) => {
+    setError(null);
+    setNotice(null);
+    setMoveConflicts([]);
+    setMoving(true);
+    try {
+      if (session.can_move?.requires_reason) {
+        setPendingMove({ id: session.id, ...target });
+        try {
+          const check = await scheduleApi.checkConflicts(conflictPayload(session, target));
+          if (check.has_conflicts) {
+            moveFailed({ conflicts: check.conflicts });
+            return;
+          }
+        } catch (err) {
+          moveFailed({ conflicts: [], message: err.message });
+          return;
+        } finally {
+          setPendingMove(null);
+        }
+        setDialog({ type: "move", session, target });
+        return;
+      }
+      const result = await performMove({ api: scheduleApi, session, target, onPending: setPendingMove });
+      if (result.ok) moved(result.session);
+      else moveFailed(result);
+    } finally {
+      setMoving(false);
+    }
+  };
+
   const done = (message) => {
     setDialog(null);
     setNotice(message);
@@ -155,6 +214,19 @@ export default function TimetablePage({ profile }) {
 
   const renderActions = (session) => {
     const buttons = [];
+    if (isAdmin && canDrag(session)) {
+      buttons.push(
+        <button
+          key="move"
+          type="button"
+          className="btn-secondary btn-small no-print"
+          onClick={() => setDialog({ type: "move", session })}
+          title="Choisir un nouveau jour et une nouvelle heure (alternative au glisser-deposer)"
+        >
+          Deplacer
+        </button>,
+      );
+    }
     const own = session.teacher === userId;
     if (isTeacher && own && session.status === "PUBLISHED" && session.date <= todayIso()) {
       buttons.push(
@@ -378,12 +450,19 @@ export default function TimetablePage({ profile }) {
       </div>
 
       <Notice message={notice} onDismiss={() => setNotice(null)} />
-      <ErrorBanner message={error} onDismiss={() => setError(null)} />
+      <ErrorBanner message={error} onDismiss={() => (setError(null), setMoveConflicts([]))} />
+      <ConflictList conflicts={moveConflicts} title="Conflit(s) avec le creneau vise - rien n'a ete modifie :" />
 
       {loading ? (
         <p className="p-4 text-center text-sm text-slate-500">Chargement de l'emploi du temps...</p>
       ) : view === "week" ? (
-        <WeekTimetable week={week} renderActions={renderActions} />
+        <WeekTimetable
+          week={week}
+          renderActions={renderActions}
+          onDropMove={isAdmin ? handleDrop : undefined}
+          pending={pendingMove}
+          busy={moving}
+        />
       ) : !filters.semester ? (
         <EmptyState
           title="Choisissez un parcours et un semestre"
@@ -402,6 +481,20 @@ export default function TimetablePage({ profile }) {
       {dialog?.type === "edit" ? (
         <Modal title={dialog.session.status === "PUBLISHED" ? "Corriger une seance publiee" : "Modifier la seance"} onClose={() => setDialog(null)}>
           <SessionForm session={dialog.session} onSaved={() => done("Seance enregistree.")} onCancel={() => setDialog(null)} />
+        </Modal>
+      ) : null}
+      {dialog?.type === "move" ? (
+        <Modal
+          title={dialog.session.can_move?.requires_reason ? "Corriger le creneau d'une seance publiee" : "Deplacer la seance"}
+          onClose={() => setDialog(null)}
+        >
+          <MoveDialog
+            session={dialog.session}
+            initialTarget={dialog.target}
+            onPending={setPendingMove}
+            onMoved={moved}
+            onCancel={() => setDialog(null)}
+          />
         </Modal>
       ) : null}
       {dialog?.type === "makeup" ? (

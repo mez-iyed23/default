@@ -255,7 +255,7 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
         validate_period(values["date"], values["start_time"], values["end_time"], context["semester"])
 
         moved = any(getattr(session, field) != values[field] for field in PLACEMENT_FIELDS)
-        if published and moved and attendance_sheet_exists(session):
+        if moved and attendance_sheet_exists(session):
             raise ConflictError(
                 "Une feuille de presence existe deja pour cette seance : seule la salle ou la "
                 "remarque peut encore etre corrigee."
