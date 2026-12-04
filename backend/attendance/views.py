@@ -27,7 +27,16 @@ from .models import (
     Justification,
     ProgresSync,
 )
-from .permissions import IsDepartment, IsFaculty, IsStudent, display_name, has_role, is_staff_authority
+from .permissions import (
+    IsDepartment,
+    IsFaculty,
+    IsStudent,
+    display_name,
+    has_role,
+    is_staff_authority,
+    scope_module_ids,
+    scope_program_ids,
+)
 from .serializers import (
     AbsenceCounterSerializer,
     AttendanceAlertSerializer,
@@ -90,10 +99,16 @@ class SessionListCreateView(APIView):
 
     def get(self, request):
         queryset = SESSION_QUERYSET
-        if not is_staff_authority(request.user):
-            if not has_role(request.user, Role.TEACHER):
-                return _forbidden("Acces reserve aux enseignants et au pilotage.")
+        if has_role(request.user, Role.STUDENT):
+            return _forbidden("Acces reserve aux enseignants et au pilotage.")
+        if is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            if program_ids is not None:
+                queryset = queryset.filter(program_id__in=program_ids)
+        elif has_role(request.user, Role.TEACHER):
             queryset = queryset.filter(teacher=request.user)
+        else:
+            return _forbidden("Acces reserve aux enseignants et au pilotage.")
 
         params = request.query_params
         if params.get("module_id"):
@@ -329,7 +344,11 @@ class JustificationListView(APIView):
         if has_role(request.user, Role.STUDENT):
             queryset = queryset.filter(student=request.user)
         elif is_staff_authority(request.user):
-            pass
+            program_ids = scope_program_ids(request.user)
+            if program_ids is not None:
+                queryset = queryset.filter(
+                    record__attendance_session__program_id__in=program_ids
+                )
         elif has_role(request.user, Role.TEACHER):
             queryset = queryset.filter(
                 record__attendance_session__teacher=request.user
@@ -376,11 +395,14 @@ class JustificationDocumentView(APIView):
 
     def get(self, request, pk: int):
         justification = _get_justification(pk)
+        session = justification.record.attendance_session
         allowed = (
             justification.student_id == request.user.pk
-            or is_staff_authority(request.user)
-            or justification.record.attendance_session.teacher_id == request.user.pk
+            or session.teacher_id == request.user.pk
         )
+        if not allowed and is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            allowed = program_ids is None or session.program_id in program_ids
         if not allowed:
             return _forbidden("Acces refuse.")
         if not justification.document:
@@ -399,7 +421,17 @@ class AbsenceCounterListView(APIView):
         queryset = AbsenceCounter.objects.select_related("student", "module", "program")
         if has_role(request.user, Role.STUDENT):
             queryset = queryset.filter(student=request.user)
-        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+        elif is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            if program_ids is not None:
+                queryset = queryset.filter(
+                    module__teaching_unit__program_id__in=program_ids
+                )
+        elif has_role(request.user, Role.TEACHER):
+            queryset = queryset.filter(
+                module_id__in=scope_module_ids(request.user) or set()
+            )
+        else:
             return _forbidden("Acces refuse.")
 
         params = request.query_params
@@ -417,7 +449,17 @@ class AlertListView(APIView):
         queryset = AttendanceAlert.objects.select_related("student", "module")
         if has_role(request.user, Role.STUDENT):
             queryset = queryset.filter(student=request.user)
-        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+        elif is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            if program_ids is not None:
+                queryset = queryset.filter(
+                    module__teaching_unit__program_id__in=program_ids
+                )
+        elif has_role(request.user, Role.TEACHER):
+            queryset = queryset.filter(
+                module_id__in=scope_module_ids(request.user) or set()
+            )
+        else:
             return _forbidden("Acces refuse.")
 
         if request.query_params.get("module_id"):
@@ -469,7 +511,17 @@ class ExclusionListCreateView(APIView):
         )
         if has_role(request.user, Role.STUDENT):
             queryset = queryset.filter(student=request.user)
-        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+        elif is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            if program_ids is not None:
+                queryset = queryset.filter(
+                    module__teaching_unit__program_id__in=program_ids
+                )
+        elif has_role(request.user, Role.TEACHER):
+            queryset = queryset.filter(
+                module_id__in=scope_module_ids(request.user) or set()
+            )
+        else:
             return _forbidden("Acces refuse.")
 
         if request.query_params.get("status"):
@@ -509,11 +561,21 @@ class ExclusionDocumentView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk: int):
-        case = get_object_or_404(ExclusionCase.objects.select_related("student", "module"), pk=pk)
-        allowed = (
-            case.student_id == request.user.pk
-            or has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3)
+        case = get_object_or_404(
+            ExclusionCase.objects.select_related(
+                "student", "module", "module__teaching_unit"
+            ),
+            pk=pk,
         )
+        allowed = case.student_id == request.user.pk
+        if not allowed and is_staff_authority(request.user):
+            program_ids = scope_program_ids(request.user)
+            allowed = (
+                program_ids is None
+                or case.module.teaching_unit.program_id in program_ids
+            )
+        if not allowed and has_role(request.user, Role.TEACHER):
+            allowed = case.module_id in (scope_module_ids(request.user) or set())
         if not allowed:
             return _forbidden("Acces refuse.")
         response = HttpResponse(

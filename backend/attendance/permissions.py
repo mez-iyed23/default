@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from authorization.services import has_any_role, role_codes_for
+from academic_structure.models import Program, TeachingAssignment
+from authorization.services import active_grants, has_any_role, role_codes_for
 from rest_framework.permissions import BasePermission
 
 from .constants import Role
@@ -71,6 +72,62 @@ def has_scoped_role(user: Any, codes: Iterable[str], program) -> bool:
         department=department,
         faculty=getattr(department, "faculty", None),
         program=program,
+    )
+
+
+def scope_program_ids(user: Any) -> set[int] | None:
+    """Parcours dont l'utilisateur peut lire les donnees de presence.
+
+    ``None`` = portee globale (N3 / superutilisateur), conformement au socle P1.
+    Un ensemble vide = aucun parcours couvert : l'appelant ne doit rien montrer.
+
+    Les attributions N1/N2 sont resolues par portee reelle : un droit sur un
+    parcours couvre ce parcours, un droit sur un departement couvre ses
+    parcours, un droit sur une faculte couvre les parcours de ses departements.
+    Une attribution sans portee est globale (meme semantique que
+    ``authorization.services._scope_query``).
+    """
+    if user is None or not getattr(user, "is_authenticated", False):
+        return set()
+    if getattr(user, "is_superuser", False) or has_role(user, Role.N3):
+        return None
+    if not has_role(user, Role.N1, Role.N2):
+        return set()
+
+    program_ids: set[int] = set()
+    grants = active_grants(user).filter(role__code__in=(Role.N1, Role.N2))
+    for grant in grants:
+        if grant.program_id:
+            program_ids.add(grant.program_id)
+        elif grant.department_id:
+            program_ids.update(
+                Program.objects.filter(department_id=grant.department_id).values_list(
+                    "id", flat=True
+                )
+            )
+        elif grant.faculty_id:
+            program_ids.update(
+                Program.objects.filter(department__faculty_id=grant.faculty_id).values_list(
+                    "id", flat=True
+                )
+            )
+        else:
+            return None
+    return program_ids
+
+
+def scope_module_ids(user: Any) -> set[int] | None:
+    """Modules suivis par un enseignant via les affectations P1.
+
+    ``None`` = portee globale (N3 / superutilisateur). Un ensemble vide = aucune
+    affectation : l'enseignant ne doit rien voir hors de ses seances.
+    """
+    if user is None or not getattr(user, "is_authenticated", False):
+        return set()
+    if getattr(user, "is_superuser", False) or has_role(user, Role.N3):
+        return None
+    return set(
+        TeachingAssignment.objects.filter(teacher=user).values_list("module_id", flat=True)
     )
 
 
