@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     "integrations",
     "workflows",
     "attendance",
+    "schedule",
 ]
 
 MIDDLEWARE = [

@@ -11,14 +11,34 @@ import {
   AttendanceReportsPage,
   ExclusionWorkflowPage,
 } from "./attendance";
+import { RoomsPage, ScheduleAdminPage, TimetablePage } from "./schedule";
 import "./styles.css";
 
 /**
- * Pages P3 et roles P1 autorises (A1 etudiant, A2 enseignant, N1 departement,
- * N2 faculte, N3 rectorat). Le serveur reste la seule autorite : ce filtrage
- * evite seulement d'afficher des pages qui repondraient 403.
+ * Pages M1 (emploi du temps) et P3 (presences), avec les roles P1 autorises
+ * (A1 etudiant, A2 enseignant, N1 departement, N2 faculte, N3 rectorat). Le
+ * serveur reste la seule autorite : ce filtrage evite seulement d'afficher des
+ * pages qui repondraient 403. ``render`` recoit le profil (``/auth/me/``).
  */
 const PAGES = [
+  {
+    key: "timetable",
+    label: "Emploi du temps",
+    roles: ["A1", "A2", "N1", "N2", "N3"],
+    render: (profile) => <TimetablePage profile={profile} />,
+  },
+  {
+    key: "planning",
+    label: "Planification",
+    roles: ["N1", "N2", "N3"],
+    render: (profile) => <ScheduleAdminPage profile={profile} />,
+  },
+  {
+    key: "rooms",
+    label: "Salles",
+    roles: ["A2", "N1", "N2", "N3"],
+    render: (profile) => <RoomsPage profile={profile} />,
+  },
   { key: "scan", label: "Scanner QR", roles: ["A1"], render: () => <StudentScanPage /> },
   {
     key: "student",
@@ -164,7 +184,7 @@ function App() {
       <header className="app-header">
         <div className="flex flex-col">
           <strong>R2 Pedagogie</strong>
-          <span>Gestion des presences</span>
+          <span>Emploi du temps et presences</span>
         </div>
         {profile ? (
           <div className="flex items-center gap-2">
@@ -196,10 +216,10 @@ function App() {
           </nav>
           <main className="app-main">
             {current ? (
-              <React.Fragment key={current.key}>{current.render()}</React.Fragment>
+              <React.Fragment key={current.key}>{current.render(profile)}</React.Fragment>
             ) : (
               <p className="text-sm text-slate-500">
-                Aucun role de presence n'est attribue a ce compte.
+                Aucun role pedagogique n'est attribue a ce compte.
               </p>
             )}
           </main>

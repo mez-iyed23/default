@@ -37,3 +37,5 @@ urlpatterns = [
 
 if find_spec("attendance") is not None:
     urlpatterns.append(path("api/v1/attendance/", include("attendance.urls")))
+if find_spec("schedule") is not None:
+    urlpatterns.append(path("api/v1/schedule/", include("schedule.urls")))

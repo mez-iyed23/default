@@ -1,0 +1,256 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
+import scheduleApi from "../services/api";
+import SessionForm from "../sessions/SessionForm";
+import { formatDate, Notice, ScheduleStatus } from "../components/ScheduleUi";
+
+/**
+ * Administration de l'emploi du temps (N1/N2/N3).
+ *
+ * * creation de seances (unitaire ou hebdomadaire) avec controle des conflits ;
+ * * etat de chaque semestre (brouillons, publiees, annulees, rattrapages) ;
+ * * publication : N1 demande, N2/N3 valide ou rejette (circuit P1
+ *   ``schedule_publication``) ; les seances publiees sont verrouillees.
+ */
+export default function ScheduleAdminPage({ profile }) {
+  const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
+  const canDecide = (!roles.size && profile?.user?.is_superuser) || roles.has("N2") || roles.has("N3");
+  const [overview, setOverview] = useState([]);
+  const [publications, setPublications] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [comment, setComment] = useState({});
+  const [rejecting, setRejecting] = useState(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      const [summary, publicationList] = await Promise.all([scheduleApi.overview(), scheduleApi.publications()]);
+      setOverview(summary.results);
+      setPublications(publicationList);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const run = async (action, message) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+      setNotice(message);
+      await load();
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
+  };
+
+  const pending = publications.filter((item) => item.status === "PENDING");
+
+  return (
+    <section className="flex w-full flex-col gap-4">
+      <Notice message={notice} onDismiss={() => setNotice(null)} />
+      <ErrorBanner message={error} onDismiss={() => setError(null)} />
+
+      <div className="card flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Nouvelle seance</h2>
+          <button type="button" className={showForm ? "btn-secondary" : "btn-primary"} onClick={() => setShowForm(!showForm)}>
+            {showForm ? "Masquer" : "Planifier une seance"}
+          </button>
+        </div>
+        {showForm ? (
+          <SessionForm
+            onSaved={(result) => {
+              setNotice(`${result.count} seance(s) creee(s) en brouillon. Demandez la publication pour les rendre visibles.`);
+              load();
+            }}
+            onCancel={() => setShowForm(false)}
+          />
+        ) : (
+          <p className="text-sm text-slate-500">
+            Les seances sont creees en brouillon ; elles deviennent visibles des enseignants et des etudiants une fois
+            l'emploi du temps du semestre publie.
+          </p>
+        )}
+      </div>
+
+      <div className="card flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Semestres de votre perimetre</h2>
+        {loading ? (
+          <p className="text-sm text-slate-500">Chargement...</p>
+        ) : overview.length === 0 ? (
+          <EmptyState title="Aucun semestre" description="Aucun semestre n'est defini dans votre perimetre (structure P1)." />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Semestre</th>
+                  <th>Brouillons</th>
+                  <th>Publiees</th>
+                  <th>Annulees</th>
+                  <th>Rattrapages demandes</th>
+                  <th>Publication</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      {row.program_code} - {row.label}
+                    </td>
+                    <td>{row.drafts}</td>
+                    <td>{row.published}</td>
+                    <td>{row.cancelled}</td>
+                    <td>{row.makeup_requests}</td>
+                    <td>
+                      {row.pending_publication ? (
+                        <ScheduleStatus status="PENDING" />
+                      ) : row.drafts ? (
+                        <div className="flex flex-wrap items-center gap-1">
+                          <input
+                            aria-label="Commentaire"
+                            placeholder="Commentaire"
+                            value={comment[row.id] || ""}
+                            onChange={(event) => setComment({ ...comment, [row.id]: event.target.value })}
+                            maxLength={255}
+                            className="border rounded-md px-2 py-1 text-sm"
+                          />
+                          <button
+                            type="button"
+                            className="btn-primary btn-small"
+                            onClick={() =>
+                              run(
+                                () => scheduleApi.requestPublication(row.id, comment[row.id] || ""),
+                                "Demande de publication envoyee (validation N2/N3).",
+                              )
+                            }
+                          >
+                            Demander la publication
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-500">Rien a publier</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Demandes de publication</h2>
+        {publications.length === 0 ? (
+          <EmptyState title="Aucune demande" description="Les demandes de publication apparaitront ici." />
+        ) : (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Semestre</th>
+                  <th>Seances</th>
+                  <th>Demandee par</th>
+                  <th>Statut</th>
+                  <th>Decision</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {publications.map((item) => (
+                  <tr key={item.id}>
+                    <td>
+                      {item.program_code} - {item.semester_label}
+                      {item.comment ? <p className="text-xs text-slate-500">{item.comment}</p> : null}
+                    </td>
+                    <td>{item.status === "PUBLISHED" ? item.published_count : item.session_count}</td>
+                    <td>
+                      {item.requested_by_name}
+                      <p className="text-xs text-slate-500">{formatDate(item.created_at)}</p>
+                    </td>
+                    <td>
+                      <ScheduleStatus status={item.status} />
+                    </td>
+                    <td className="text-xs">
+                      {item.decided_by_name ? `${item.decided_by_name} (${formatDate(item.decided_at)})` : ""}
+                      {item.decision_reason ? <p>Motif : {item.decision_reason}</p> : null}
+                    </td>
+                    <td>
+                      {item.status === "PENDING" ? (
+                        <div className="flex flex-wrap gap-1">
+                          {canDecide ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-primary btn-small"
+                                onClick={() =>
+                                  run(() => scheduleApi.approvePublication(item.id), "Emploi du temps publie et verrouille ; notifications envoyees.")
+                                }
+                              >
+                                Valider
+                              </button>
+                              <button type="button" className="btn-danger btn-small" onClick={() => setRejecting({ id: item.id, reason: "" })}>
+                                Rejeter
+                              </button>
+                            </>
+                          ) : null}
+                          {item.requested_by === profile?.user?.id || roles.has("N3") ? (
+                            <button
+                              type="button"
+                              className="btn-secondary btn-small"
+                              onClick={() => run(() => scheduleApi.cancelPublication(item.id), "Demande annulee.")}
+                            >
+                              Retirer
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {rejecting ? (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(() => scheduleApi.rejectPublication(rejecting.id, rejecting.reason), "Publication rejetee.").then(
+                (ok) => ok && setRejecting(null),
+              );
+            }}
+          >
+            <label className="field flex-1">
+              Motif du rejet (obligatoire)
+              <input value={rejecting.reason} onChange={(event) => setRejecting({ ...rejecting, reason: event.target.value })} required maxLength={255} />
+            </label>
+            <button type="submit" className="btn-danger">
+              Confirmer le rejet
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setRejecting(null)}>
+              Annuler
+            </button>
+          </form>
+        ) : null}
+        {pending.length && !canDecide ? (
+          <p className="text-xs text-slate-500">La validation des publications est reservee a N2 (faculte) et N3.</p>
+        ) : null}
+      </div>
+    </section>
+  );
+}

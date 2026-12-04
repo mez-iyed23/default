@@ -137,6 +137,15 @@ async function download(path, fallbackName) {
   URL.revokeObjectURL(blobUrl);
 }
 
+/**
+ * Requete authentifiee vers n'importe quelle route ``/api/v1`` (meme jeton,
+ * meme format d'erreur). Reutilisee par les autres modules (ex. emploi du
+ * temps M1) pour ne pas dupliquer la gestion du jeton.
+ */
+export function apiRequest(path, options = {}) {
+  return request(path, { root: API_ROOT, ...options });
+}
+
 /** Socle P1 : authentification et structure academique. */
 export const authApi = {
   async login(matricule, password) {
