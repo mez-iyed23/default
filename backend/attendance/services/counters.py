@@ -7,8 +7,9 @@ double comptage.
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Iterable
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from ..constants import AbsenceState, AttendanceStatus, JustificationStatus
 from ..models import AbsenceCounter, AttendanceRecord
@@ -27,9 +28,30 @@ def _state_for(record: AttendanceRecord) -> str:
     return AbsenceState.UNJUSTIFIED
 
 
+def _lock_counter(student_id: int, module_id: int) -> None:
+    """Verrouille la ligne compteur (etudiant, module), en la creant au besoin.
+
+    Deux recalculs concurrents du meme couple (ex. cloture simultanee de deux
+    feuilles du meme module) s'executent ainsi l'un apres l'autre : le second
+    attend la validation du premier puis relit les enregistrements, ce qui
+    evite d'ecrire un compteur calcule sur une vue incomplete.
+    """
+    lookup = AbsenceCounter.objects.filter(student_id=student_id, module_id=module_id)
+    if not lookup.exists():
+        try:
+            with transaction.atomic():
+                AbsenceCounter.objects.create(student_id=student_id, module_id=module_id)
+        except IntegrityError:
+            pass  # cree en parallele par une autre transaction
+    lookup.select_for_update().values_list("pk").get()
+
+
 def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
     """Recalcule le compteur d'un etudiant pour un module donne."""
     with transaction.atomic():
+        # Le verrou doit preceder la lecture des enregistrements (READ COMMITTED :
+        # la requete suivante voit tout ce qui a ete valide avant l'obtention).
+        _lock_counter(student_id, module_id)
         records = list(
             AttendanceRecord.objects.filter(
                 student_id=student_id, attendance_session__module_id=module_id
@@ -97,7 +119,16 @@ def recalculate_student(student_id: int) -> list[AbsenceCounter]:
         .values_list("attendance_session__module_id", flat=True)
         .distinct()
     )
-    return [recalculate(student_id, module_id) for module_id in module_ids]
+    return [recalculate(student_id, module_id) for module_id in sorted(set(module_ids))]
+
+
+def recalculate_students(student_ids: Iterable[int], module_id: int) -> list[AbsenceCounter]:
+    """Recalcule uniquement les compteurs des etudiants indiques pour un module.
+
+    A la cloture d'une feuille, seuls les inscrits de cette feuille voient
+    leurs compteurs changer : inutile de recalculer tout le module.
+    """
+    return [recalculate(student_id, module_id) for student_id in sorted(set(student_ids))]
 
 
 def recalculate_module(module_id: int) -> list[AbsenceCounter]:
@@ -106,4 +137,5 @@ def recalculate_module(module_id: int) -> list[AbsenceCounter]:
         .values_list("student_id", flat=True)
         .distinct()
     )
-    return [recalculate(student_id, module_id) for student_id in student_ids]
+    # Ordre stable des verrous pour eviter les interblocages entre recalculs.
+    return [recalculate(student_id, module_id) for student_id in sorted(set(student_ids))]

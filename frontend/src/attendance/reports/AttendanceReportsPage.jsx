@@ -2,8 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import attendanceApi from "../services/api";
 import { EmptyState, ErrorBanner } from "../components/Feedback";
 
-/** B1 - Rapports filtrables + export CSV / PDF, et suivi PROGRES (B3). */
-export default function AttendanceReportsPage({ role = "TEACHER" }) {
+/**
+ * B1 - Rapports filtrables + export CSV / PDF, et suivi PROGRES (B3).
+ *
+ * `role` doit etre un code de role P1 (A1/A2/N1/N2/N3) : seul N1/N2 voit le
+ * bloc de synchronisation PROGRES.
+ */
+export default function AttendanceReportsPage({ role = "A2" }) {
   const [filters, setFilters] = useState({
     student_id: "",
     group_id: "",
@@ -54,6 +59,15 @@ export default function AttendanceReportsPage({ role = "TEACHER" }) {
   const update = (key) => (event) =>
     setFilters((current) => ({ ...current, [key]: event.target.value }));
 
+  const exportReport = async (format) => {
+    setError(null);
+    try {
+      await attendanceApi.downloadReport(params, format);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const syncProgres = async () => {
     try {
       const result = await attendanceApi.syncProgres();
@@ -78,18 +92,20 @@ export default function AttendanceReportsPage({ role = "TEACHER" }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <a
-            href={attendanceApi.reportExportUrl(params, "csv")}
+          <button
+            type="button"
+            onClick={() => exportReport("csv")}
             className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium"
           >
             Export CSV
-          </a>
-          <a
-            href={attendanceApi.reportExportUrl(params, "pdf")}
+          </button>
+          <button
+            type="button"
+            onClick={() => exportReport("pdf")}
             className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white"
           >
             Export PDF
-          </a>
+          </button>
         </div>
       </header>
 

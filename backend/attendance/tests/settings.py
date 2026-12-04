@@ -1,12 +1,11 @@
 """Reglages de test P3 derives du vrai projet partage (P1).
 
-Aucun reglage partage n'est duplique : tout vient de ``config.settings``, et
-seules les valeurs necessaires aux tests sont surchargees (base SQLite en
-memoire, medias temporaires, ajout de l'application ``attendance`` qui n'est
-pas encore declaree dans ``INSTALLED_APPS`` du socle).
+Aucun reglage partage n'est duplique : tout vient de ``config.settings`` (y
+compris le routage reel ``config.urls``), et seules les valeurs necessaires
+aux tests sont surchargees (base SQLite en memoire, medias temporaires).
 
     cd backend
-    python -m django test attendance --settings=attendance.tests.settings
+    python manage.py test --settings=attendance.tests.settings
 """
 from __future__ import annotations
 
@@ -19,17 +18,13 @@ _TEST_MEDIA = os.path.join(tempfile.gettempdir(), "attendance-test-media")
 os.makedirs(_TEST_MEDIA, exist_ok=True)
 os.makedirs(os.path.join(_TEST_MEDIA, "private"), exist_ok=True)
 
-# L'application P3 doit etre chargee meme si le socle ne la declare pas.
-if "attendance" not in INSTALLED_APPS:  # noqa: F405
-    INSTALLED_APPS = [*INSTALLED_APPS, "attendance"]  # noqa: F405
-
-ROOT_URLCONF = "attendance.tests.urls"
-
 # Base isolee : PostgreSQL n'est pas requis pour la suite de tests.
+# ``ATOMIC_REQUESTS`` reproduit le comportement transactionnel du projet reel.
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": ":memory:",
+        "ATOMIC_REQUESTS": True,
     }
 }
 

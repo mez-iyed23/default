@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from ..constants import AttendanceStatus, JustificationStatus, Role
 from ..models import AttendanceAlert, AttendanceRecord, ExclusionCase
-from ..permissions import display_name, has_role
+from ..permissions import display_name, has_role, scope_program_ids
 from .pdf import build as build_pdf
 
 
@@ -66,10 +66,14 @@ def build_report(
     if date_to:
         queryset = queryset.filter(attendance_session__session_date__lte=date_to)
 
+    #: ``None`` = portee globale (N3 / superutilisateur).
+    program_ids: set[int] | None = None
     if has_role(user, Role.STUDENT):
         queryset = queryset.filter(student_id=getattr(user, "pk", None))
     elif has_role(user, Role.N1, Role.N2, Role.N3):
-        pass
+        program_ids = scope_program_ids(user)
+        if program_ids is not None:
+            queryset = queryset.filter(attendance_session__program_id__in=program_ids)
     elif has_role(user, Role.TEACHER):
         queryset = queryset.filter(attendance_session__teacher_id=getattr(user, "pk", None))
     else:
@@ -144,6 +148,13 @@ def build_report(
     if module_id:
         alert_queryset = alert_queryset.filter(module_id=module_id)
         case_queryset = case_queryset.filter(module_id=module_id)
+    if program_ids is not None:
+        alert_queryset = alert_queryset.filter(
+            module__teaching_unit__program_id__in=program_ids
+        )
+        case_queryset = case_queryset.filter(
+            module__teaching_unit__program_id__in=program_ids
+        )
     if has_role(user, Role.STUDENT):
         alert_queryset = alert_queryset.filter(student_id=getattr(user, "pk", None))
         case_queryset = case_queryset.filter(student_id=getattr(user, "pk", None))

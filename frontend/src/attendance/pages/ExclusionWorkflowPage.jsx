@@ -152,14 +152,19 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
               </p>
 
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <a
+                <button
+                  type="button"
                   className="text-sky-700 underline"
-                  href={attendanceApi.exclusionDocumentUrl(item.id)}
-                  target="_blank"
-                  rel="noreferrer"
+                  onClick={async () => {
+                    try {
+                      await attendanceApi.downloadExclusionDocument(item.id);
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
                 >
                   Document officiel (PDF)
-                </a>
+                </button>
                 {item.decision_reason ? (
                   <span className="text-slate-600">Motif de decision : {item.decision_reason}</span>
                 ) : null}

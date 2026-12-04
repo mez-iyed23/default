@@ -10,13 +10,12 @@ import base64
 from typing import Any, Iterable
 
 from academic_structure.models import (
-    AcademicYear,
     StudentEnrollment,
     TeachingAssignment,
     current_academic_year,
 )
 from django.core.cache import cache
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -39,10 +38,72 @@ from ..models import AttendanceRecord, AttendanceSession
 from ..permissions import has_role
 from .alerts import evaluate, evaluate_many
 from .audit import log
-from .counters import recalculate, recalculate_module
+from .counters import recalculate, recalculate_students
 from .progres import enqueue_session
 
 VALID_STATUSES = {AttendanceStatus.PRESENT, AttendanceStatus.ABSENT}
+
+#: Champs de la feuille modifies par les operations concurrentes.
+_MUTABLE_SESSION_FIELDS = (
+    "status",
+    "method",
+    "qr_secret",
+    "qr_started_at",
+    "qr_closed_at",
+    "closed_at",
+    "roster",
+)
+
+
+def _lock(session: AttendanceSession) -> AttendanceSession:
+    """Verrouille la feuille et recharge son etat (a appeler dans une transaction).
+
+    Serialise marquage, scan, cloture et ouverture/fermeture du QR : sans ce
+    verrou, une presence pouvait etre creee apres la cloture (compteurs deja
+    calcules) ou deux clotures concurrentes creer des absences en double.
+    L'instance de l'appelant est mise a jour (les relations deja chargees sont
+    conservees).
+    """
+    AttendanceSession.objects.select_for_update().filter(pk=session.pk).values_list(
+        "pk", flat=True
+    ).get()
+    session.refresh_from_db(fields=_MUTABLE_SESSION_FIELDS)
+    return session
+
+
+def _new_record(session: AttendanceSession, entry: dict, status: str, method: str, actor):
+    return AttendanceRecord(
+        attendance_session=session,
+        student_id=entry["id"],
+        matricule=entry.get("matricule", ""),
+        student_name=entry.get("name", ""),
+        status=status,
+        method=method,
+        absence_state=(
+            AbsenceState.NONE if status == AttendanceStatus.PRESENT else AbsenceState.UNJUSTIFIED
+        ),
+        marked_by=actor if getattr(actor, "is_authenticated", False) else None,
+        marked_at=timezone.now(),
+    )
+
+
+def _insert_records(records: list[AttendanceRecord], *, message: str | None = None) -> None:
+    """Insere dans un point de sauvegarde : un doublon concurrent devient un 409.
+
+    La contrainte unique (feuille, etudiant) reste la garantie finale ; le
+    point de sauvegarde evite de corrompre la transaction de la requete
+    (``ATOMIC_REQUESTS``) lorsque la contrainte est violee.
+    """
+    if not records:
+        return
+    try:
+        with transaction.atomic():
+            if len(records) == 1:
+                records[0].save(force_insert=True)
+            else:
+                AttendanceRecord.objects.bulk_create(records)
+    except IntegrityError as exc:
+        raise DuplicateAttendance(message) from exc
 
 
 def enrolled_roster(
@@ -146,6 +207,8 @@ def open_session(
                 ]
             }
         )
+    if not getattr(module, "is_active", True):
+        raise ValidationError({"module": ["Ce module est desactive."]})
     ensure_module_teacher(teacher, module, academic_year)
 
     roster = enrolled_roster(
@@ -163,34 +226,40 @@ def open_session(
             }
         )
 
-    session = AttendanceSession.objects.filter(
-        module=module,
-        program=program,
-        level=level,
-        academic_year=academic_year,
-        session_date=session_date or timezone.localdate(),
-        slot=str(slot or "")[:32],
-    ).first()
+    identity = {
+        "module": module,
+        "program": program,
+        "level": level,
+        "academic_year": academic_year,
+        "session_date": session_date or timezone.localdate(),
+        "slot": str(slot or "")[:32],
+    }
+    session = AttendanceSession.objects.filter(**identity).first()
     if session is not None:
         ensure_owner(session, teacher)
         return session
 
-    session = AttendanceSession.objects.create(
-        module=module,
-        program=program,
-        level=level,
-        academic_year=academic_year,
-        slot=str(slot or "")[:32],
-        timetable_session_id=timetable_session_id,
-        teacher=teacher,
-        method=(
-            method
-            if method in (AttendanceMethod.MANUAL, AttendanceMethod.QR)
-            else AttendanceMethod.MANUAL
-        ),
-        session_date=session_date or timezone.localdate(),
-        roster=normalized_roster(roster),
-    )
+    try:
+        # Point de sauvegarde : deux ouvertures simultanees du meme creneau ne
+        # doivent pas produire une erreur 500 (contrainte unique du creneau).
+        with transaction.atomic():
+            session = AttendanceSession.objects.create(
+                **identity,
+                timetable_session_id=timetable_session_id,
+                teacher=teacher,
+                method=(
+                    method
+                    if method in (AttendanceMethod.MANUAL, AttendanceMethod.QR)
+                    else AttendanceMethod.MANUAL
+                ),
+                roster=normalized_roster(roster),
+            )
+    except IntegrityError:
+        session = AttendanceSession.objects.filter(**identity).first()
+        if session is None:  # pragma: no cover - contrainte violee puis ligne supprimee
+            raise
+        ensure_owner(session, teacher)
+        return session
     log(
         teacher,
         "SESSION_OPENED",
@@ -226,6 +295,7 @@ def mark(
     ensure_owner(session, actor)
     if status not in VALID_STATUSES:
         raise ValidationError({"status": ["Valeur attendue : PRESENT ou ABSENT."]})
+    _lock(session)
     entry = _resolve_entry(session, matricule=matricule, student_id=student_id)
 
     if AttendanceRecord.objects.filter(
@@ -233,24 +303,12 @@ def mark(
     ).exists():
         raise DuplicateAttendance()
 
-    record = AttendanceRecord.objects.create(
-        attendance_session=session,
-        student_id=entry["id"],
-        matricule=entry.get("matricule", ""),
-        student_name=entry.get("name", ""),
-        status=status,
-        method=method,
-        absence_state=(
-            AbsenceState.NONE if status == AttendanceStatus.PRESENT else AbsenceState.UNJUSTIFIED
-        ),
-        marked_by=actor if getattr(actor, "is_authenticated", False) else None,
-        marked_at=timezone.now(),
-    )
+    record = _new_record(session, entry, status, method, actor)
+    _insert_records([record])
     # P-05 : une absence enregistree met a jour le taux et peut declencher
     # l'alerte de seuil (etudiant + departement) sans attendre la cloture.
     counter = recalculate(record.student_id, session.module_id)
     evaluate(counter)
-
     log(
         actor,
         "ATTENDANCE_MARKED",
@@ -274,6 +332,7 @@ def bulk_mark(
 ) -> dict:
     """Validation groupee : tous les etudiants doivent appartenir au groupe."""
     ensure_owner(session, actor)
+    _lock(session)
     if not session.is_open:
         raise SessionClosed()
     entries = list(entries or [])
@@ -313,24 +372,9 @@ def bulk_mark(
         if roster_entry["id"] in existing:
             duplicates.append(roster_entry.get("matricule") or str(roster_entry["id"]))
             continue
-        created.append(
-            AttendanceRecord.objects.create(
-                attendance_session=session,
-                student_id=roster_entry["id"],
-                matricule=roster_entry.get("matricule", ""),
-                student_name=roster_entry.get("name", ""),
-                status=status,
-                method=method,
-                absence_state=(
-                    AbsenceState.NONE
-                    if status == AttendanceStatus.PRESENT
-                    else AbsenceState.UNJUSTIFIED
-                ),
-                marked_by=actor if getattr(actor, "is_authenticated", False) else None,
-                marked_at=timezone.now(),
-            )
-        )
+        created.append(_new_record(session, roster_entry, status, method, actor))
         existing.add(roster_entry["id"])
+    _insert_records(created)
 
     # P-05 : chaque absence enregistree reevalue le seuil de l'etudiant concerne.
     for record in created:
@@ -394,38 +438,35 @@ def close_session(
 ) -> dict:
     """Cloture la feuille : recalcule les compteurs, alertes et synchronisation."""
     ensure_owner(session, actor)
+    _lock(session)
     if not session.is_open:
         return {"already_closed": True, "created_absent": 0}
 
-    created_absent = 0
-    if mark_missing_absent:
-        marked = set(
-            AttendanceRecord.objects.filter(attendance_session=session).values_list(
-                "student_id", flat=True
-            )
+    marked = set(
+        AttendanceRecord.objects.filter(attendance_session=session).values_list(
+            "student_id", flat=True
         )
-        for entry in session.roster or []:
-            if entry.get("id") in marked:
-                continue
-            AttendanceRecord.objects.create(
-                attendance_session=session,
-                student_id=entry["id"],
-                matricule=entry.get("matricule", ""),
-                student_name=entry.get("name", ""),
-                status=AttendanceStatus.ABSENT,
-                method=session.method,
-                absence_state=AbsenceState.UNJUSTIFIED,
-                marked_by=actor if getattr(actor, "is_authenticated", False) else None,
-                marked_at=timezone.now(),
-            )
-            created_absent += 1
+    )
+    missing: list[AttendanceRecord] = []
+    if mark_missing_absent:
+        missing = [
+            _new_record(session, entry, AttendanceStatus.ABSENT, session.method, actor)
+            for entry in session.roster or []
+            if entry.get("id") not in marked
+        ]
+        _insert_records(missing)
+    created_absent = len(missing)
 
+    now = timezone.now()
     session.status = SessionStatus.CLOSED
-    session.closed_at = timezone.now()
-    session.qr_closed_at = session.qr_closed_at or timezone.now()
+    session.closed_at = now
+    session.qr_closed_at = session.qr_closed_at or now
     session.save(update_fields=["status", "closed_at", "qr_closed_at", "updated_at"])
 
-    counters = recalculate_module(session.module_id)
+    # Seuls les etudiants de cette feuille voient leurs compteurs changer.
+    counters = recalculate_students(
+        marked | {record.student_id for record in missing}, session.module_id
+    )
     alerts = evaluate_many(counters)
     queued = enqueue_session(session)
 
@@ -447,8 +488,10 @@ def close_session(
     }
 
 
+@transaction.atomic
 def start_qr(session: AttendanceSession, actor, *, request=None) -> AttendanceSession:
     ensure_owner(session, actor)
+    _lock(session)
     if not session.is_open:
         raise SessionClosed()
     if not session.qr_secret or session.qr_closed_at is not None:
@@ -487,8 +530,10 @@ def qr_payload(session: AttendanceSession) -> dict:
     return state
 
 
+@transaction.atomic
 def close_qr(session: AttendanceSession, actor, *, request=None) -> AttendanceSession:
     ensure_owner(session, actor)
+    _lock(session)
     if session.qr_closed_at is None:
         session.qr_closed_at = timezone.now()
         session.save(update_fields=["qr_closed_at", "updated_at"])
@@ -550,17 +595,10 @@ def scan_qr(student, token: str, *, request=None) -> dict:
     if AttendanceRecord.objects.filter(attendance_session=session, student=student).exists():
         raise DuplicateAttendance("Votre presence est deja enregistree pour cette seance.")
 
-    entry = session.roster_entry(student_id=student.pk) or {}
-    record = AttendanceRecord.objects.create(
-        attendance_session=session,
-        student=student,
-        matricule=entry.get("matricule", ""),
-        student_name=entry.get("name", ""),
-        status=AttendanceStatus.PRESENT,
-        method=AttendanceMethod.QR,
-        absence_state=AbsenceState.NONE,
-        marked_by=student,
-        marked_at=timezone.now(),
+    entry = session.roster_entry(student_id=student.pk) or {"id": student.pk}
+    record = _new_record(session, entry, AttendanceStatus.PRESENT, AttendanceMethod.QR, student)
+    _insert_records(
+        [record], message="Votre presence est deja enregistree pour cette seance."
     )
     log(student, "ATTENDANCE_QR_SCANNED", target=record, request=request, session_id=session.pk)
     return {

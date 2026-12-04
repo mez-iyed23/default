@@ -29,7 +29,7 @@ function sessionPayload(source) {
   return payload;
 }
 
-export default function TeacherAttendancePage({ timetableSession }) {
+export default function TeacherAttendancePage({ timetableSession, sessionId, onChange }) {
   const [session, setSession] = useState(null);
   const [students, setStudents] = useState([]);
   const [draft, setDraft] = useState({});
@@ -73,6 +73,17 @@ export default function TeacherAttendancePage({ timetableSession }) {
     }
   }, [openSheet, timetableSession]);
 
+  // Feuille deja ouverte (choisie dans la liste de l'enseignant).
+  useEffect(() => {
+    if (!sessionId || timetableSession) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    loadRoster(sessionId)
+      .catch((err) => setError(err.message))
+      .finally(() => setBusy(false));
+  }, [loadRoster, sessionId, timetableSession]);
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return students;
@@ -109,6 +120,7 @@ export default function TeacherAttendancePage({ timetableSession }) {
           (result.duplicates.length ? `, ${result.duplicates.length} doublon(s) ignore(s).` : "."),
       );
       await loadRoster(session.id);
+      onChange?.();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -127,6 +139,7 @@ export default function TeacherAttendancePage({ timetableSession }) {
         `Feuille fermee. ${result.created_absent} absence(s) deduite(s) automatiquement.`,
       );
       await loadRoster(session.id);
+      onChange?.();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -134,7 +147,7 @@ export default function TeacherAttendancePage({ timetableSession }) {
     }
   };
 
-  if (!timetableSession) {
+  if (!timetableSession && !sessionId) {
     return (
       <EmptyState
         title="Seance indisponible"
@@ -144,9 +157,9 @@ export default function TeacherAttendancePage({ timetableSession }) {
   }
 
   const registered = students.filter((student) => student.registered).length;
-  const moduleLabel = session?.module_label || timetableSession.module_label || "";
-  const groupLabel = session?.group_label || timetableSession.group_label || "";
-  const sessionDate = session?.session_date || timetableSession.session_date || "";
+  const moduleLabel = session?.module_label || timetableSession?.module_label || "";
+  const groupLabel = session?.group_label || timetableSession?.group_label || "";
+  const sessionDate = session?.session_date || timetableSession?.session_date || "";
 
   return (
     <section className="flex w-full flex-col gap-4 p-3 text-slate-800 sm:p-5" dir="ltr">

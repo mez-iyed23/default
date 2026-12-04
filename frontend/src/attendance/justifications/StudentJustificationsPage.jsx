@@ -89,14 +89,21 @@ export default function StudentJustificationsPage() {
               {absence.justification ? (
                 <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span>Depose le {absence.justification.submitted_at?.slice(0, 10)}</span>
-                  <a
+                  <button
+                    type="button"
                     className="text-sky-700 underline"
-                    href={attendanceApi.justificationDocumentUrl(absence.justification.id)}
-                    target="_blank"
-                    rel="noreferrer"
+                    onClick={async () => {
+                      try {
+                        await attendanceApi.downloadJustificationDocument(
+                          absence.justification.id,
+                        );
+                      } catch (err) {
+                        setError(err.message);
+                      }
+                    }}
                   >
                     Voir le PDF
-                  </a>
+                  </button>
                 </div>
               ) : absence.can_submit ? (
                 <button

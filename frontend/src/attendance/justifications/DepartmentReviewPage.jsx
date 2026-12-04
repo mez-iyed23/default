@@ -89,14 +89,19 @@ export default function DepartmentReviewPage() {
               </div>
               <p className="text-sm text-slate-700">{item.reason}</p>
               <div className="flex flex-wrap items-center gap-3 text-xs">
-                <a
-                  href={attendanceApi.justificationDocumentUrl(item.id)}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await attendanceApi.downloadJustificationDocument(item.id);
+                    } catch (err) {
+                      setError(err.message);
+                    }
+                  }}
                   className="text-sky-700 underline"
                 >
                   Ouvrir le PDF
-                </a>
+                </button>
                 <span className="text-slate-500">
                   Depose le {String(item.submitted_at).slice(0, 10)}
                 </span>

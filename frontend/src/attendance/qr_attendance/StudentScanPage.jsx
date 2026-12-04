@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import attendanceApi from "../services/api";
 import useQrScanner from "../hooks/useQrScanner";
 import { ErrorBanner } from "../components/Feedback";
@@ -8,6 +8,7 @@ export default function StudentScanPage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [sending, setSending] = useState(false);
+  const stopRef = useRef(() => {});
 
   const onToken = useCallback(async (token) => {
     setSending(true);
@@ -15,6 +16,8 @@ export default function StudentScanPage() {
     try {
       const data = await attendanceApi.scan(token);
       setResult(data);
+      // Presence enregistree : on libere la camera.
+      stopRef.current();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -23,6 +26,7 @@ export default function StudentScanPage() {
   }, []);
 
   const scanner = useQrScanner({ onToken });
+  stopRef.current = scanner.stop;
 
   return (
     <section className="flex w-full flex-col gap-4 p-3 sm:p-5">
