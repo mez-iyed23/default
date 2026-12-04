@@ -23,7 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
@@ -53,14 +53,6 @@ jobs:
           else
             echo "sdkmanager introuvable; Gradle tentera le telechargement automatique."
           fi
-          {
-            echo "### Android SDK"
-            echo '```'
-            echo "ANDROID_HOME=$ANDROID_HOME"
-            ls "$ANDROID_HOME/platforms" 2>&1 || true
-            ls "$ANDROID_HOME/build-tools" 2>&1 || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -72,13 +64,16 @@ jobs:
 
       - name: Sync Capacitor Android
         working-directory: frontend
-        run: npx cap sync android
+        run: |
+          set -o pipefail
+          npx cap sync android 2>&1 | tee /tmp/cap-sync.log
 
       - name: Build debug APK
         working-directory: frontend/android
         run: |
+          set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -99,4 +94,23 @@ jobs:
             gh release create "$TAG" "$APK" \
               --title "R2 Pédagogie — APK (louai1)" \
               --notes "APK debug généré automatiquement depuis la branche louai1."
+          fi
+
+      - name: Report failure logs
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BODY=""
+          for f in /tmp/cap-sync.log /tmp/gradle.log; do
+            if [ -f "$f" ]; then
+              BODY="$BODY
+
+===== $f =====
+$(tail -c 30000 "$f")"
+            fi
+          done
+          if [ -n "$BODY" ]; then
+            jq -n --arg body "$BODY" '{body:$body}' > /tmp/comment.json
+            gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" --input /tmp/comment.json || true
           fi
