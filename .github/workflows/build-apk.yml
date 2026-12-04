@@ -104,10 +104,8 @@ jobs:
           BODY=""
           for f in /tmp/cap-sync.log /tmp/gradle.log; do
             if [ -f "$f" ]; then
-              BODY="$BODY
-
-===== $f =====
-$(tail -c 30000 "$f")"
+              printf -v CHUNK '\n\n===== %s =====\n%s' "$f" "$(tail -c 30000 "$f")"
+              BODY="$BODY$CHUNK"
             fi
           done
           if [ -n "$BODY" ]; then
