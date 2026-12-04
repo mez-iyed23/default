@@ -15,15 +15,17 @@ export default function Card({
   return (
     <Tag
       className={[
-        "flex flex-col overflow-hidden rounded-card border border-slate-200 bg-white shadow-card",
+        "flex flex-col overflow-hidden rounded-card border border-hairline bg-white shadow-card",
         className,
       ].join(" ")}
     >
       {title || subtitle || actions ? (
-        <header className="flex flex-col gap-3 border-b border-slate-100 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+        <header className="flex flex-col gap-3 border-b border-hairline px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:px-5">
           <div className="min-w-0">
             {title ? (
-              <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+              <h2 className="text-base font-semibold tracking-tight text-ink">
+                {title}
+              </h2>
             ) : null}
             {subtitle ? (
               <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
@@ -37,12 +39,12 @@ export default function Card({
         </header>
       ) : null}
 
-      <div className={`flex-1 ${padded ? "px-4 py-4 sm:px-6 sm:py-5" : ""}`}>
+      <div className={`flex-1 ${padded ? "px-4 py-4 sm:px-5 sm:py-5" : ""}`}>
         {children}
       </div>
 
       {footer ? (
-        <footer className="border-t border-slate-100 bg-slate-50/70 px-4 py-3 sm:px-6">
+        <footer className="border-t border-hairline bg-canvas px-4 py-3 sm:px-5">
           {footer}
         </footer>
       ) : null}

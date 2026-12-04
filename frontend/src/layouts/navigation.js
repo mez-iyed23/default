@@ -130,3 +130,30 @@ export function navigationPourRole(activeRole) {
 
 /** Un rôle peut-il voir la ressource M3 ? (A3 en est exclu.) */
 export const PEUT_VOIR_RESSOURCES = ["A1", "A2", "N1", "N2", "N3"];
+
+/**
+ * Fil d'Ariane du chemin courant : section + entrée de navigation la plus
+ * spécifique (ex. `/attendance/qr` prime sur `/attendance`).
+ */
+export function filArianePourChemin(pathname = "/") {
+  const chemin = pathname.replace(/\/+$/, "") || "/";
+  let meilleur = null;
+
+  NAV_SECTIONS.forEach((section) => {
+    section.items.forEach((item) => {
+      const cible = item.to.replace(/\/+$/, "") || "/";
+      const correspond = item.end
+        ? chemin === cible
+        : chemin === cible || chemin.startsWith(`${cible}/`);
+      if (!correspond) return;
+      if (!meilleur || cible.length > (meilleur.to.replace(/\/+$/, "") || "/").length) {
+        meilleur = { ...item, section: section.label };
+      }
+    });
+  });
+
+  return {
+    section: meilleur?.section ?? "Espace pédagogique",
+    label: meilleur?.label ?? "Page",
+  };
+}

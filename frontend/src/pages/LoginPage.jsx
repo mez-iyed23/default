@@ -47,20 +47,24 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-slate-50 px-4 py-10">
+    <div className="grid min-h-dvh place-items-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-2xl bg-brand-600 text-white">
+          <span className="grid size-11 place-items-center rounded-md bg-brand-600 text-white">
             <GraduationCap aria-hidden="true" className="size-6" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-slate-900">Espace pédagogique</p>
+            <p className="text-sm font-semibold tracking-tight text-ink">
+              Espace pédagogique
+            </p>
             <p className="text-xs text-slate-500">R2 Pédagogie — socle P1</p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-lg font-semibold text-slate-900">Connexion</h1>
+        <div className="relative overflow-hidden rounded-card border border-hairline bg-white p-6 shadow-card sm:p-8">
+          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-brand-600" />
+
+          <h1 className="text-xl font-semibold tracking-tight text-ink">Connexion</h1>
           <p className="mt-1 text-sm text-slate-500">
             Utilisez votre matricule et votre mot de passe.
           </p>
@@ -92,7 +96,7 @@ export default function LoginPage() {
                 value={matricule}
                 onChange={(event) => setMatricule(event.target.value)}
                 placeholder="ENS-0042"
-                className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                className="h-10 w-full rounded-md border border-hairline bg-white px-3 text-sm text-ink shadow-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 focus:outline-none"
               />
             </div>
 
@@ -109,7 +113,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="••••••••"
-                className="h-10 w-full rounded-lg border border-slate-300 px-3 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                className="h-10 w-full rounded-md border border-hairline bg-white px-3 text-sm text-ink shadow-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 focus:outline-none"
               />
             </div>
 
@@ -123,8 +127,8 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-5 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <p className="mt-5 flex items-start gap-2 border-t border-hairline pt-4 text-xs text-slate-500">
+            <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
             Les rôles (A1, A2, A3, N1, N2, N3) sont attribués par le backend : le
             client ne fait qu'afficher ceux qui sont accordés.
           </p>

@@ -20,7 +20,7 @@ export default function MainLayout() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-dvh bg-slate-50 text-slate-900">
+    <div className="min-h-dvh bg-canvas text-ink">
       <Sidebar mobileOpen={drawerOuvert} onClose={() => setDrawerOuvert(false)} />
 
       <div className="lg:pl-72">
