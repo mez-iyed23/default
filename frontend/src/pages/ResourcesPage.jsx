@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, SearchX, Upload } from "lucide-react";
+import { Pin, RefreshCw, SearchX, Upload } from "lucide-react";
 
 import PageHeader from "../components/ui/PageHeader";
 import { Alert, Button, Card, Modal } from "../design_system";
@@ -351,7 +351,7 @@ export default function ResourcesPage() {
 
       {source === "demo" ? (
         <Alert tone="info" title="Données de démonstration" className="mb-4">
-          Le backend M3 n'a pas répondu : un jeu local aligné sur{" "}
+          Aperçu local (backend M3 non branché) : un jeu de données aligné sur{" "}
           <code className="rounded bg-white/60 px-1 py-0.5 text-[11px]">
             python manage.py seed_demo
           </code>{" "}

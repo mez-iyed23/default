@@ -59,6 +59,9 @@ export const DEMO_USERS = {
 };
 
 const DEMO_MODE_ACTIF = String(import.meta.env.VITE_DEMO_MODE ?? "true") !== "false";
+/** `true` : aperçu hors ligne, aucun appel réseau (pas d'erreur console). */
+const DEMO_HORS_LIGNE =
+  String(import.meta.env.VITE_DEMO_MODE ?? "true").trim().toLowerCase() === "true";
 const AUTH_ME_PATH = import.meta.env.VITE_AUTH_ME_PATH || "/auth/me/";
 const AUTH_LOGIN_PATH = import.meta.env.VITE_AUTH_LOGIN_PATH || "/auth/login/";
 const AUTH_LOGOUT_PATH = import.meta.env.VITE_AUTH_LOGOUT_PATH || "/auth/logout/";
@@ -154,6 +157,11 @@ export function AuthProvider({ children, demoUser = "direction" }) {
     let annule = false;
 
     (async () => {
+      if (DEMO_HORS_LIGNE) {
+        if (!annule) appliquerDemo();
+        return;
+      }
+
       try {
         const profil = await api.get(AUTH_ME_PATH);
         if (!annule) appliquerUtilisateur(profil, "session");

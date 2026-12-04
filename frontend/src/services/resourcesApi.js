@@ -4,11 +4,15 @@
  * Deux modes, choisis automatiquement :
  *
  *  1. « live »  : le backend Django M3 répond (`/resources/...`) ;
- *  2. « démo »  : le backend est injoignable (ou la route n'existe pas encore) et
- *                 VITE_DEMO_MODE n'est pas `false` : un jeu de données local,
- *                 aligné sur `python manage.py seed_demo`, prend le relais. Toutes
- *                 les actions (dépôt, épinglage, versions, Q&R, statistiques)
- *                 restent utilisables et persistent le temps de la session.
+ *  2. « démo »  : un jeu de données local, aligné sur `python manage.py seed_demo`,
+ *                 prend le relais. Toutes les actions (dépôt, épinglage, versions,
+ *                 Q&R, statistiques) restent utilisables et persistent le temps de
+ *                 la session.
+ *
+ * `VITE_DEMO_MODE=true` (défaut) est un aperçu **hors ligne** : aucun appel réseau
+ * n'est tenté, donc pas de requêtes en échec dans la console. `false` travaille
+ * uniquement contre l'API ; toute autre valeur (`auto`) tente l'API puis bascule
+ * sur la démo si le backend est injoignable ou la route absente.
  *
  * Les routes appelées sont exactement celles exposées par le backend M3 :
  *   - `GET /resources/<id>/stats/` (statistiques, A2/staff)
@@ -24,8 +28,14 @@
 
 import { ApiError, AUTH_MODE, api, getToken } from "./api";
 
-export const MODE_DEMO_AUTORISE =
-  String(import.meta.env.VITE_DEMO_MODE ?? "true") !== "false";
+const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "true")
+  .trim()
+  .toLowerCase();
+
+export const MODE_DEMO_AUTORISE = MODE_DEMO !== "false";
+
+/** Aperçu strictement hors ligne : la démo est servie sans aucune requête. */
+export const MODE_DEMO_HORS_LIGNE = MODE_DEMO === "true";
 
 /** Catégories de `organization.ResourceCategory`, dans l'ordre des pastilles. */
 export const CATEGORIES_M3 = [
@@ -336,6 +346,12 @@ function construireVersionDemo(base, ressourceId, fichier, noteVersion) {
 /* -------------------------------------------------------------------------- */
 
 async function avecRepli(appelLive, appelDemo) {
+  if (MODE_DEMO_HORS_LIGNE) {
+    // Aperçu hors ligne : aucun appel réseau, donc aucune erreur console.
+    marquerSource("demo");
+    return appelDemo(null);
+  }
+
   try {
     const resultat = await appelLive();
     marquerSource("live");
@@ -503,7 +519,9 @@ export async function supprimerRessource(ressourceId) {
     },
     (erreur) => {
       const base = etat();
-      if (!base.ressources.some((ressource) => ressource.id === ressourceId)) throw erreur;
+      if (!base.ressources.some((ressource) => ressource.id === ressourceId)) {
+        throw erreur ?? new ApiError("Ressource introuvable.", { status: 404 });
+      }
       base.ressources = base.ressources.filter((ressource) => ressource.id !== ressourceId);
       delete base.versions[ressourceId];
       delete base.consultations[ressourceId];
