@@ -1,0 +1,140 @@
+"""Roles P1 et permissions DRF du module presences.
+
+Toutes les decisions d'acces passent par ``authorization.services`` du socle
+P1 : aucun modele de role, aucune lecture directe de ``UserRole``.
+"""
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from authorization.services import has_any_role, role_codes_for
+from rest_framework.permissions import BasePermission
+
+from .constants import Role
+
+#: Roles autorises a piloter les donnees de presence d'un module.
+STAFF_ROLES = (Role.N1, Role.N2, Role.N3)
+#: Roles autorises a instruire un justificatif (departement).
+REVIEW_ROLES = (Role.N1, Role.N3)
+#: Roles autorises a decider d'une exclusion (faculte).
+FACULTY_ROLES = (Role.N2, Role.N3)
+
+
+def role_codes(user: Any) -> set[str]:
+    """Codes des roles actifs (ensemble vide si non authentifie)."""
+    return role_codes_for(user)
+
+
+def get_role(user: Any) -> str | None:
+    """Role le plus eleve de l'utilisateur (ou ADMIN pour un superutilisateur)."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return None
+    if getattr(user, "is_superuser", False):
+        return Role.ADMIN
+    codes = role_codes(user)
+    for code in (Role.N3, Role.N2, Role.N1, Role.ATS, Role.TEACHER, Role.STUDENT):
+        if code in codes:
+            return code
+    return None
+
+
+def has_role(user: Any, *codes: str) -> bool:
+    """Vrai si l'utilisateur detient un des roles (toutes portees confondues)."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if not getattr(user, "is_active", True):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    codes = tuple(codes)
+    if not codes:
+        return False
+    return has_any_role(user, codes)
+
+
+def has_scoped_role(user: Any, codes: Iterable[str], program) -> bool:
+    """Vrai si le role est detenu **dans la portee** du parcours demande.
+
+    Une attribution globale couvre tout ; une attribution departement/faculte
+    ne couvre que ses parcours.
+    """
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    if program is None:
+        return has_role(user, *codes)
+    department = program.department
+    return has_any_role(
+        user,
+        tuple(codes),
+        department=department,
+        faculty=getattr(department, "faculty", None),
+        program=program,
+    )
+
+
+def is_teacher(user: Any) -> bool:
+    return has_role(user, Role.TEACHER)
+
+
+def is_student(user: Any) -> bool:
+    return has_role(user, Role.STUDENT)
+
+
+def is_department(user: Any) -> bool:
+    return has_role(user, Role.N1)
+
+
+def is_faculty(user: Any) -> bool:
+    return has_role(user, Role.N2)
+
+
+def is_staff_authority(user: Any) -> bool:
+    """N1 / N2 / N3 : lecture etendue des donnees de presence."""
+    return has_role(user, *STAFF_ROLES)
+
+
+class RoleRequired(BasePermission):
+    """Permission parametree par ``required_roles``."""
+
+    required_roles: tuple[str, ...] = ()
+    message = "Votre role ne permet pas cette action."
+
+    def has_permission(self, request, view) -> bool:  # noqa: D102
+        required = getattr(view, "required_roles", None) or self.required_roles
+        return has_role(request.user, *required)
+
+
+class IsTeacher(RoleRequired):
+    required_roles = (Role.TEACHER,)
+
+
+class IsStudent(RoleRequired):
+    required_roles = (Role.STUDENT,)
+
+
+class IsDepartment(RoleRequired):
+    required_roles = REVIEW_ROLES
+
+
+class IsFaculty(RoleRequired):
+    required_roles = FACULTY_ROLES
+
+
+class IsStaffRole(RoleRequired):
+    required_roles = (Role.TEACHER, *STAFF_ROLES)
+
+
+def display_name(user: Any) -> str:
+    """Nom affichable provenant du modele utilisateur P1."""
+    if user is None:
+        return ""
+    return str(getattr(user, "nom_complet", "") or "")
+
+
+def user_matricule(user: Any) -> str:
+    """Matricule (identifiant metier P1)."""
+    if user is None:
+        return ""
+    return str(getattr(user, "matricule", "") or "")

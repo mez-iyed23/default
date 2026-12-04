@@ -1,0 +1,577 @@
+"""API REST du module presences (P3).
+
+Montee sous ``/api/v1/attendance/`` par le routeur partage. Toutes les
+decisions d'acces reposent sur les roles P1 (A1, A2, N1, N2, N3) et les
+services ``authorization`` ; les donnees academiques viennent de
+``academic_structure``.
+"""
+from __future__ import annotations
+
+from datetime import date
+
+from django.http import FileResponse, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .constants import AttendanceStatus, Role
+from .models import (
+    AbsenceCounter,
+    AttendanceAlert,
+    AttendanceRecord,
+    AttendanceSession,
+    ExclusionCase,
+    Justification,
+    ProgresSync,
+)
+from .permissions import IsDepartment, IsFaculty, IsStudent, display_name, has_role, is_staff_authority
+from .serializers import (
+    AbsenceCounterSerializer,
+    AttendanceAlertSerializer,
+    AttendanceRecordSerializer,
+    AttendanceSessionSerializer,
+    BulkMarkSerializer,
+    DecisionSerializer,
+    ExclusionCaseSerializer,
+    ExclusionCreateSerializer,
+    JustificationCreateSerializer,
+    JustificationSerializer,
+    MarkSerializer,
+    ProgresSyncSerializer,
+    QrScanSerializer,
+    SessionCreateSerializer,
+)
+from .services import attendance as attendance_service
+from .services import exclusion as exclusion_service
+from .services import justifications as justification_service
+from .services import progres as progres_service
+from .services import reports as reports_service
+
+SESSION_QUERYSET = AttendanceSession.objects.select_related(
+    "module", "program", "academic_year", "teacher"
+)
+
+
+def _get_session(pk: int) -> AttendanceSession:
+    return get_object_or_404(SESSION_QUERYSET, pk=pk)
+
+
+def _get_justification(pk: int) -> Justification:
+    return get_object_or_404(
+        Justification.objects.select_related(
+            "record",
+            "record__attendance_session__module",
+            "student",
+        ),
+        pk=pk,
+    )
+
+
+def _parse_date(value: str | None):
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _forbidden(message: str) -> Response:
+    return Response({"detail": message}, status=status.HTTP_403_FORBIDDEN)
+
+
+class SessionListCreateView(APIView):
+    """Feuilles de presence visibles par l'utilisateur / ouverture."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = SESSION_QUERYSET
+        if not is_staff_authority(request.user):
+            if not has_role(request.user, Role.TEACHER):
+                return _forbidden("Acces reserve aux enseignants et au pilotage.")
+            queryset = queryset.filter(teacher=request.user)
+
+        params = request.query_params
+        if params.get("module_id"):
+            queryset = queryset.filter(module_id=params["module_id"])
+        if params.get("program_id") or params.get("group_id"):
+            queryset = queryset.filter(
+                program_id=params.get("program_id") or params.get("group_id")
+            )
+        if params.get("level"):
+            queryset = queryset.filter(level=params["level"])
+        if params.get("academic_year"):
+            queryset = queryset.filter(academic_year_id=params["academic_year"])
+        if params.get("status"):
+            queryset = queryset.filter(status=str(params["status"]).upper())
+        date_from = _parse_date(params.get("date_from"))
+        date_to = _parse_date(params.get("date_to"))
+        if date_from:
+            queryset = queryset.filter(session_date__gte=date_from)
+        if date_to:
+            queryset = queryset.filter(session_date__lte=date_to)
+
+        return Response(AttendanceSessionSerializer(queryset[:200], many=True).data)
+
+    def post(self, request):
+        if not has_role(request.user, Role.TEACHER, Role.N3):
+            return _forbidden("Seul un enseignant affecte peut ouvrir une feuille.")
+        serializer = SessionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = dict(serializer.validated_data)
+        academic_year = data.pop("academic_year", None)
+        student_ids = data.pop("student_ids", None)
+        session = attendance_service.open_session(
+            teacher=request.user,
+            academic_year=academic_year,
+            student_ids=student_ids,
+            **data,
+        )
+        return Response(
+            AttendanceSessionSerializer(session).data, status=status.HTTP_201_CREATED
+        )
+
+
+class SessionRosterView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk: int):
+        session = _get_session(pk)
+        attendance_service.ensure_owner(session, request.user)
+        query = request.query_params.get("q") or request.query_params.get("matricule")
+        if query:
+            payload = attendance_service.search_students(session, query)
+        else:
+            payload = attendance_service.roster_status(session)
+        return Response(
+            {
+                "session": AttendanceSessionSerializer(session).data,
+                "students": payload,
+                "registered": session.records.count(),
+            }
+        )
+
+
+class SessionMarkView(APIView):
+    """M1 - marquage unitaire par matricule ou identifiant."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        session = _get_session(pk)
+        serializer = MarkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        record = attendance_service.mark(
+            session,
+            request.user,
+            matricule=serializer.validated_data.get("matricule"),
+            student_id=serializer.validated_data.get("student_id"),
+            status=serializer.validated_data.get("status", AttendanceStatus.PRESENT),
+            request=request,
+        )
+        return Response(
+            {
+                "record": AttendanceRecordSerializer(record).data,
+                "registered": session.records.count(),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SessionBulkMarkView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        session = _get_session(pk)
+        serializer = BulkMarkSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = attendance_service.bulk_mark(
+            session, request.user, serializer.validated_data["records"], request=request
+        )
+        result["registered"] = session.records.count()
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class SessionCloseView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        session = _get_session(pk)
+        result = attendance_service.close_session(session, request.user, request=request)
+        result["session"] = AttendanceSessionSerializer(session).data
+        return Response(result)
+
+
+class QrStartView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        session = _get_session(pk)
+        attendance_service.start_qr(session, request.user, request=request)
+        return Response(attendance_service.qr_payload(session))
+
+
+class QrStateView(APIView):
+    """Jeton courant (rotation 10 s) + QR SVG + nombre d'etudiants enregistres."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk: int):
+        session = _get_session(pk)
+        attendance_service.ensure_owner(session, request.user)
+        return Response(attendance_service.qr_payload(session))
+
+
+class QrCloseView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk: int):
+        session = _get_session(pk)
+        attendance_service.close_qr(session, request.user, request=request)
+        return Response({"closed": True, "registered": session.records.count()})
+
+
+class QrScanView(APIView):
+    """M2 - scan par l'etudiant authentifie (camera en direct, aucun upload)."""
+
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        if request.FILES:
+            return Response(
+                {
+                    "detail": (
+                        "Le scan se fait avec la camera en direct, "
+                        "aucun fichier n'est accepte."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        serializer = QrScanSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        result = attendance_service.scan_qr(
+            request.user, serializer.validated_data["token"], request=request
+        )
+        return Response(result, status=status.HTTP_201_CREATED)
+
+
+class MyAbsencesView(APIView):
+    permission_classes = [IsStudent]
+
+    def get(self, request):
+        records = (
+            AttendanceRecord.objects.filter(
+                student=request.user, status=AttendanceStatus.ABSENT
+            )
+            .select_related("attendance_session", "attendance_session__module", "justification")
+            .order_by("-attendance_session__session_date")
+        )
+        now = timezone.now()
+        payload = []
+        for record in records:
+            justification = getattr(record, "justification", None)
+            deadline = (
+                justification.deadline_at
+                if justification
+                else justification_service.deadline_for(record)
+            )
+            payload.append(
+                {
+                    "record_id": record.pk,
+                    "session_id": record.attendance_session_id,
+                    "module_id": record.attendance_session.module_id,
+                    "module_label": record.attendance_session.module_label,
+                    "group_label": record.attendance_session.group_label,
+                    "session_date": record.attendance_session.session_date,
+                    "absence_state": record.absence_state,
+                    "deadline_at": deadline,
+                    "can_submit": justification is None and now <= deadline,
+                    "justification": (
+                        JustificationSerializer(justification).data
+                        if justification
+                        else None
+                    ),
+                }
+            )
+        return Response({"absences": payload, "total": len(payload)})
+
+
+class JustificationCreateView(APIView):
+    permission_classes = [IsStudent]
+
+    def post(self, request, pk: int):
+        justification = justification_service.submit(
+            student=request.user,
+            record_id=pk,
+            reason=request.data.get("reason", ""),
+            document=request.FILES.get("document"),
+            request=request,
+        )
+        return Response(
+            JustificationSerializer(justification).data, status=status.HTTP_201_CREATED
+        )
+
+
+class JustificationListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = Justification.objects.select_related(
+            "record",
+            "record__attendance_session",
+            "record__attendance_session__module",
+            "student",
+        )
+        if has_role(request.user, Role.STUDENT):
+            queryset = queryset.filter(student=request.user)
+        elif is_staff_authority(request.user):
+            pass
+        elif has_role(request.user, Role.TEACHER):
+            queryset = queryset.filter(
+                record__attendance_session__teacher=request.user
+            )
+        else:
+            return _forbidden("Acces refuse.")
+
+        params = request.query_params
+        if params.get("status"):
+            queryset = queryset.filter(status=str(params["status"]).upper())
+        if params.get("module_id"):
+            queryset = queryset.filter(
+                record__attendance_session__module_id=params["module_id"]
+            )
+        if params.get("group_id") or params.get("program_id"):
+            queryset = queryset.filter(
+                record__attendance_session__program_id=(
+                    params.get("group_id") or params.get("program_id")
+                )
+            )
+        return Response(JustificationSerializer(queryset[:300], many=True).data)
+
+
+class JustificationDecisionView(APIView):
+    permission_classes = [IsDepartment]
+
+    def post(self, request, pk: int):
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        justification = justification_service.decide(
+            reviewer=request.user,
+            justification_id=pk,
+            action=serializer.validated_data["action"],
+            reason=serializer.validated_data.get("reason", ""),
+            request=request,
+        )
+        return Response(JustificationSerializer(justification).data)
+
+
+class JustificationDocumentView(APIView):
+    """Telechargement controle du PDF (stockage prive)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk: int):
+        justification = _get_justification(pk)
+        allowed = (
+            justification.student_id == request.user.pk
+            or is_staff_authority(request.user)
+            or justification.record.attendance_session.teacher_id == request.user.pk
+        )
+        if not allowed:
+            return _forbidden("Acces refuse.")
+        if not justification.document:
+            return Response({"detail": "Aucun document."}, status=status.HTTP_404_NOT_FOUND)
+        return FileResponse(
+            justification.document.open("rb"),
+            content_type="application/pdf",
+            filename=justification.original_filename or "justificatif.pdf",
+        )
+
+
+class AbsenceCounterListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = AbsenceCounter.objects.select_related("student", "module", "program")
+        if has_role(request.user, Role.STUDENT):
+            queryset = queryset.filter(student=request.user)
+        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+            return _forbidden("Acces refuse.")
+
+        params = request.query_params
+        if params.get("module_id"):
+            queryset = queryset.filter(module_id=params["module_id"])
+        if params.get("student_id"):
+            queryset = queryset.filter(student_id=params["student_id"])
+        return Response(AbsenceCounterSerializer(queryset[:300], many=True).data)
+
+
+class AlertListView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = AttendanceAlert.objects.select_related("student", "module")
+        if has_role(request.user, Role.STUDENT):
+            queryset = queryset.filter(student=request.user)
+        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+            return _forbidden("Acces refuse.")
+
+        if request.query_params.get("module_id"):
+            queryset = queryset.filter(module_id=request.query_params["module_id"])
+        return Response(AttendanceAlertSerializer(queryset[:300], many=True).data)
+
+
+class ReportView(APIView):
+    """B1 - rapport filtrable, export JSON / CSV / PDF."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        params = request.query_params
+        report = reports_service.build_report(
+            user=request.user,
+            student_id=params.get("student_id") or None,
+            group_id=params.get("group_id") or params.get("program_id") or None,
+            module_id=params.get("module_id") or None,
+            timetable_session_id=params.get("timetable_session_id") or None,
+            attendance_session_id=params.get("attendance_session_id") or None,
+            date_from=_parse_date(params.get("date_from")),
+            date_to=_parse_date(params.get("date_to")),
+        )
+        export = (params.get("export") or "").lower()
+        if export == "csv":
+            response = HttpResponse(
+                reports_service.to_csv(report), content_type="text/csv; charset=utf-8"
+            )
+            response["Content-Disposition"] = 'attachment; filename="rapport_presences.csv"'
+            return response
+        if export == "pdf":
+            response = HttpResponse(
+                reports_service.to_pdf(report), content_type="application/pdf"
+            )
+            response["Content-Disposition"] = 'attachment; filename="rapport_presences.pdf"'
+            return response
+        return Response(report)
+
+
+class ExclusionListCreateView(APIView):
+    """B2 - N1 propose, N1/N2/A2 consultent, l'etudiant voit ses dossiers."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        queryset = ExclusionCase.objects.select_related(
+            "student", "module", "proposed_by", "decided_by"
+        )
+        if has_role(request.user, Role.STUDENT):
+            queryset = queryset.filter(student=request.user)
+        elif not has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3):
+            return _forbidden("Acces refuse.")
+
+        if request.query_params.get("status"):
+            queryset = queryset.filter(status=str(request.query_params["status"]).upper())
+        return Response(ExclusionCaseSerializer(queryset[:200], many=True).data)
+
+    def post(self, request):
+        if not has_role(request.user, Role.N1, Role.N3):
+            return _forbidden("Seul le departement (N1) peut proposer une exclusion.")
+        serializer = ExclusionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        case = exclusion_service.propose(
+            reviewer=request.user, request=request, **serializer.validated_data
+        )
+        return Response(
+            ExclusionCaseSerializer(case).data, status=status.HTTP_201_CREATED
+        )
+
+
+class ExclusionDecisionView(APIView):
+    permission_classes = [IsFaculty]
+
+    def post(self, request, pk: int):
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        case = exclusion_service.decide(
+            reviewer=request.user,
+            case_id=pk,
+            action=serializer.validated_data["action"],
+            reason=serializer.validated_data.get("reason", ""),
+            request=request,
+        )
+        return Response(ExclusionCaseSerializer(case).data)
+
+
+class ExclusionDocumentView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk: int):
+        case = get_object_or_404(ExclusionCase.objects.select_related("student", "module"), pk=pk)
+        allowed = (
+            case.student_id == request.user.pk
+            or has_role(request.user, Role.TEACHER, Role.N1, Role.N2, Role.N3)
+        )
+        if not allowed:
+            return _forbidden("Acces refuse.")
+        response = HttpResponse(
+            exclusion_service.document_pdf(case), content_type="application/pdf"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{case.reference}.pdf"'
+        return response
+
+
+class ExclusionVerifyView(APIView):
+    """Verification publique d'un document par son jeton QR."""
+
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+
+    def get(self, request, token: str):
+        case = exclusion_service.get_by_token(token)
+        if case is None:
+            return Response({"valid": False}, status=status.HTTP_404_NOT_FOUND)
+        name = display_name(case.student)
+        masked = f"{name[:3]}***" if name else "***"
+        return Response(
+            {
+                "valid": True,
+                "reference": case.reference,
+                "status": case.status,
+                "student": masked,
+                "module": case.module_label or case.module_id,
+                "decided_at": case.decided_at,
+            }
+        )
+
+
+class ProgresStatusView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        if not has_role(request.user, Role.N1, Role.N2, Role.N3):
+            return _forbidden("Acces refuse.")
+        summary = progres_service.status_summary()
+        summary["items"] = ProgresSyncSerializer(
+            ProgresSync.objects.select_related(
+                "record", "record__attendance_session"
+            )[:100],
+            many=True,
+        ).data
+        return Response(summary)
+
+
+class ProgresSyncView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not has_role(request.user, Role.N1, Role.N2, Role.N3):
+            return _forbidden("Acces refuse.")
+        limit = request.data.get("limit", 50)
+        try:
+            limit = max(1, min(200, int(limit)))
+        except (TypeError, ValueError):
+            limit = 50
+        return Response(progres_service.sync_pending(limit=limit))
