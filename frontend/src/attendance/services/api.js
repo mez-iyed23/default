@@ -15,7 +15,7 @@ const TOKEN_KEY = "r2.token";
 export const UNAUTHORIZED_EVENT = "r2:unauthorized";
 
 //: Cles ou le shell peut deposer le jeton renvoye par /api/v1/auth/login/.
-const TOKEN_KEYS = ["r2.token", "authToken", "token"];
+const TOKEN_KEYS = ["p4.auth.token", "r2.token", "authToken", "token"];
 
 function readToken() {
   for (const key of TOKEN_KEYS) {
@@ -135,6 +135,15 @@ async function download(path, fallbackName) {
   link.click();
   link.remove();
   URL.revokeObjectURL(blobUrl);
+}
+
+/**
+ * Requete authentifiee vers n'importe quelle route ``/api/v1`` (meme jeton,
+ * meme format d'erreur). Reutilisee par les autres modules (ex. emploi du
+ * temps M1) pour ne pas dupliquer la gestion du jeton.
+ */
+export function apiRequest(path, options = {}) {
+  return request(path, { root: API_ROOT, ...options });
 }
 
 /** Socle P1 : authentification et structure academique. */

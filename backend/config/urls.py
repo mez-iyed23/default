@@ -30,8 +30,9 @@ urlpatterns = [
     path("api/v1/", include("uploads.urls")),
     path("api/v1/", include("versioning.urls")),
     path("api/v1/", include("forum.urls")),
-    # M1 — emploi du temps
+    # M1 — emploi du temps (timetable + schedule P2)
     path("api/v1/edt/", include("timetable.urls")),
+    path("api/v1/schedule/", include("schedule.urls")),
     # M2 — presences (chemin canonique + alias historique du frontend)
     path("api/v1/presences/", include("attendance.urls")),
     path(

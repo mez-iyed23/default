@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "versioning",  # M3 — versions et statistiques
     "forum",  # M3 — questions par module
     "timetable",  # M1 — emploi du temps
+    "schedule",  # M1/P2 — gestion avancee emploi du temps & rattrapages
     "attendance",  # M2 — presences
 ]
 

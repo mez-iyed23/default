@@ -10,7 +10,9 @@ from notifications.models import Notification
 from workflows.models import WorkflowRequest
 from workflows.services import (
     approve_request,
+    can_decide,
     cancel_request,
+    register_scope_resolver,
     reject_request,
     submit_request,
 )
@@ -95,6 +97,56 @@ class WorkflowServiceTests(TestCase):
         workflow = self._submit()
         with self.assertRaises(PermissionDeniedError):
             cancel_request(workflow, actor=intruder)
+
+
+
+class WorkflowDecisionScopeTests(TestCase):
+    """Portée de décision déclarée par le module propriétaire de la cible."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        from academic_structure.models import Department, Faculty
+        from authorization.services import assign_role
+
+        User = get_user_model()
+        self.faculty = Faculty.objects.create(code="FSC", name="Sciences")
+        self.other_faculty = Faculty.objects.create(code="FLE", name="Lettres")
+        self.department = Department.objects.create(faculty=self.faculty, code="INF", name="Info")
+        self.author = User.objects.create_user(matricule="AUT801", password=None)
+        self.inside = User.objects.create_user(matricule="N2I801", password=None)
+        self.outside = User.objects.create_user(matricule="N2O801", password=None)
+        self.rector = User.objects.create_user(matricule="N3G801", password=None)
+        assign_role(self.inside, "N2", actor=None, faculty=self.faculty)
+        assign_role(self.outside, "N2", actor=None, faculty=self.other_faculty)
+        assign_role(self.rector, "N3", actor=None)
+        self.request_type = WorkflowRequest.Type.MODULE_CREATION
+        self.addCleanup(register_scope_resolver, self.request_type, None)
+
+    def _submit(self):
+        return submit_request(actor=self.author, request_type=self.request_type, title="Module")
+
+    def test_without_declared_scope_role_alone_is_checked(self):
+        workflow = self._submit()
+        self.assertTrue(can_decide(self.outside, workflow))
+
+    def test_declared_scope_refuses_approver_from_another_faculty(self):
+        register_scope_resolver(self.request_type, lambda workflow: {"department": self.department})
+        workflow = self._submit()
+        self.assertFalse(can_decide(self.outside, workflow))
+        with self.assertRaises(PermissionDeniedError):
+            approve_request(workflow, actor=self.outside)
+        workflow.refresh_from_db()
+        self.assertTrue(workflow.is_open)
+        self.assertTrue(can_decide(self.rector, workflow))
+        approved = approve_request(workflow, actor=self.inside)
+        self.assertEqual(approved.status, WorkflowRequest.Status.APPROVED)
+
+    def test_unresolvable_target_keeps_only_global_approvers(self):
+        register_scope_resolver(self.request_type, lambda workflow: None)
+        workflow = self._submit()
+        self.assertFalse(can_decide(self.inside, workflow))
+        self.assertTrue(can_decide(self.rector, workflow))
 
 
 class WorkflowAPITests(P1APITestCase):

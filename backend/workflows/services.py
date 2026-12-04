@@ -6,12 +6,14 @@ une entrée d'audit et notifie le demandeur.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from django.db import transaction
 from django.utils import timezone
 
 from audit.constants import AuditAction
 from audit.services import log_event
-from authorization.services import has_any_role
+from authorization.services import active_grants, has_any_role
 from core.exceptions import ConflictError, PermissionDeniedError, ValidationError
 from notifications.services import notify
 
@@ -23,6 +25,8 @@ __all__ = [
     "approve_request",
     "cancel_request",
     "can_decide",
+    "decision_scope",
+    "register_scope_resolver",
     "reject_request",
     "submit_request",
 ]
@@ -42,15 +46,64 @@ def approver_roles_for(request_type: str) -> tuple[str, ...]:
     return APPROVER_ROLES.get(request_type, ("N3",))
 
 
+#: Résolveurs de portée par type de demande, enregistrés par les modules
+#: propriétaires de la cible (ex. M1 pour ``schedule_publication``). Un
+#: résolveur renvoie ``{"faculty"|"department"|"program": objet}`` ou ``None``
+#: si la cible est introuvable.
+ScopeResolver = Callable[[WorkflowRequest], "dict | None"]
+_SCOPE_RESOLVERS: dict[str, ScopeResolver] = {}
+
+_UNRESOLVED = object()
+
+
+def register_scope_resolver(request_type: str, resolver: ScopeResolver | None) -> None:
+    """Déclare (ou retire, avec ``None``) la portée de décision d'un type de demande."""
+    if resolver is None:
+        _SCOPE_RESOLVERS.pop(request_type, None)
+    else:
+        _SCOPE_RESOLVERS[request_type] = resolver
+
+
+def decision_scope(workflow: WorkflowRequest):
+    """Portée exigée pour statuer.
+
+    ``None`` : aucune portée déclarée (contrôle par rôle seul, comportement
+    historique) ; ``_UNRESOLVED`` : portée déclarée mais cible introuvable.
+    """
+    resolver = _SCOPE_RESOLVERS.get(workflow.request_type)
+    if resolver is None:
+        return None
+    scope = resolver(workflow)
+    return scope if scope else _UNRESOLVED
+
+
 def can_decide(user, workflow: WorkflowRequest) -> bool:
-    """Vrai si l'utilisateur peut statuer sur cette demande."""
+    """Vrai si l'utilisateur peut statuer sur cette demande.
+
+    Le rôle doit être habilité pour le type de demande et, si le module
+    propriétaire a déclaré une portée (faculté, département, parcours),
+    l'attribution doit couvrir cette portée : un N2 d'une autre faculté ne peut
+    pas valider la demande. Cible introuvable : seules les attributions
+    globales (ex. N3) restent habilitées.
+    """
     if workflow is None or not workflow.is_open:
         return False
     if user is None or not getattr(user, "is_authenticated", False):
         return False
     if user.is_superuser:
         return True
-    return has_any_role(user, approver_roles_for(workflow.request_type))
+    roles = approver_roles_for(workflow.request_type)
+    scope = decision_scope(workflow)
+    if scope is None:
+        return has_any_role(user, roles)
+    if scope is _UNRESOLVED:
+        return active_grants(user).filter(
+            role__code__in=roles,
+            faculty__isnull=True,
+            department__isnull=True,
+            program__isnull=True,
+        ).exists()
+    return has_any_role(user, roles, **scope)
 
 
 def submit_request(
