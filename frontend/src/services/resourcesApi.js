@@ -10,14 +10,12 @@
  *                 les actions (dépôt, épinglage, versions, Q&R, statistiques)
  *                 restent utilisables et persistent le temps de la session.
  *
- * Les routes demandées par le contrat frontend sont appelées en premier ; deux
- * d'entre elles ne sont pas encore exposées telles quelles par le backend M3,
- * d'où le repli documenté :
- *   - `GET /resources/<id>/statistiques/` → `GET /resources/<id>/stats/`
- *   - `GET|POST /resources/<id>/questions/` → `GET|POST /modules/<id>/forum/`
- *   - `POST /resources/questions/<qid>/repondre/` → `POST /forum/threads/<qid>/reponses/`
- * `DELETE /resources/<id>/` n'existe pas côté backend : l'appel est tenté puis
- * l'erreur 405 est remontée telle quelle (jamais de faux succès).
+ * Les routes appelées sont exactement celles exposées par le backend M3 :
+ *   - `GET /resources/<id>/stats/` (statistiques, A2/staff)
+ *   - `GET|POST /modules/<module>/forum/` (questions du module)
+ *   - `POST /forum/threads/<qid>/reponses/` (réponse d'un enseignant)
+ *   - `DELETE /resources/<id>/` (déposant A2 ou staff)
+ * Aucun chemin alternatif n'est tenté : pas de 404 inutile avant le repli démo.
  *
  * Les fichiers ne sont jamais servis depuis `/media/` : aperçu et téléchargement
  * passent par l'endpoint protégé, chargé ici en `Blob` pour conserver l'en-tête
@@ -498,29 +496,21 @@ export async function basculerEpingle(ressourceId, est_epingle) {
 }
 
 export async function supprimerRessource(ressourceId) {
-  try {
-    await api.delete(`/resources/${ressourceId}/`);
-    marquerSource("live");
-    return true;
-  } catch (erreur) {
-    if (erreur instanceof ApiError && erreur.status === 405) {
-      throw new ApiError(
-        "Suppression non exposée par l'API M3 (405) : la route DELETE /resources/<id>/ n'est pas branchée côté serveur.",
-        { status: 405 },
-      );
-    }
-    if (!MODE_DEMO_AUTORISE || !(erreur instanceof ApiError) || !STATUTS_REPLI.has(erreur.status)) {
-      throw erreur;
-    }
-    const base = etat();
-    if (!base.ressources.some((ressource) => ressource.id === ressourceId)) throw erreur;
-    base.ressources = base.ressources.filter((ressource) => ressource.id !== ressourceId);
-    delete base.versions[ressourceId];
-    delete base.consultations[ressourceId];
-    delete base.etudiants[ressourceId];
-    marquerSource("demo");
-    return true;
-  }
+  return avecRepli(
+    async () => {
+      await api.delete(`/resources/${ressourceId}/`);
+      return true;
+    },
+    (erreur) => {
+      const base = etat();
+      if (!base.ressources.some((ressource) => ressource.id === ressourceId)) throw erreur;
+      base.ressources = base.ressources.filter((ressource) => ressource.id !== ressourceId);
+      delete base.versions[ressourceId];
+      delete base.consultations[ressourceId];
+      delete base.etudiants[ressourceId];
+      return true;
+    },
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -745,14 +735,7 @@ export async function telechargerVersion({ ressource, version }) {
 /* -------------------------------------------------------------------------- */
 
 async function statistiquesLive(ressourceId) {
-  try {
-    return await api.get(`/resources/${ressourceId}/statistiques/`);
-  } catch (erreur) {
-    if (erreur instanceof ApiError && [404, 405].includes(erreur.status)) {
-      return api.get(`/resources/${ressourceId}/stats/`);
-    }
-    throw erreur;
-  }
+  return api.get(`/resources/${ressourceId}/stats/`);
 }
 
 /**
@@ -808,22 +791,9 @@ export async function statistiquesModule({ moduleId, ressources = [] } = {}) {
 /* Questions / réponses (R-06)                                                */
 /* -------------------------------------------------------------------------- */
 
-export async function listerQuestions({ ressourceId, moduleId } = {}) {
+export async function listerQuestions({ moduleId } = {}) {
   return avecRepli(
-    async () => {
-      try {
-        return listeDe(await api.get(`/resources/${ressourceId}/questions/`));
-      } catch (erreur) {
-        if (
-          erreur instanceof ApiError &&
-          [404, 405].includes(erreur.status) &&
-          moduleId
-        ) {
-          return listeDe(await api.get(`/modules/${moduleId}/forum/`));
-        }
-        throw erreur;
-      }
-    },
+    async () => listeDe(await api.get(`/modules/${moduleId}/forum/`)),
     () =>
       cloner(
         etat().fils.filter((fil) => !moduleId || fil.module === moduleId),
@@ -831,31 +801,9 @@ export async function listerQuestions({ ressourceId, moduleId } = {}) {
   );
 }
 
-export async function poserQuestion({
-  ressourceId,
-  moduleId,
-  titre,
-  contenu,
-  auteur,
-} = {}) {
+export async function poserQuestion({ moduleId, titre, contenu, auteur } = {}) {
   return avecRepli(
-    async () => {
-      try {
-        return await api.post(`/resources/${ressourceId}/questions/`, {
-          titre,
-          contenu,
-        });
-      } catch (erreur) {
-        if (
-          erreur instanceof ApiError &&
-          [404, 405].includes(erreur.status) &&
-          moduleId
-        ) {
-          return api.post(`/modules/${moduleId}/forum/`, { titre, contenu });
-        }
-        throw erreur;
-      }
-    },
+    async () => api.post(`/modules/${moduleId}/forum/`, { titre, contenu }),
     () => {
       const base = etat();
       const id = Math.max(0, ...base.fils.map((fil) => fil.id)) + 1;
@@ -879,18 +827,7 @@ export async function poserQuestion({
 
 export async function repondreQuestion({ questionId, contenu, auteur } = {}) {
   return avecRepli(
-    async () => {
-      try {
-        return await api.post(`/resources/questions/${questionId}/repondre/`, {
-          contenu,
-        });
-      } catch (erreur) {
-        if (erreur instanceof ApiError && [404, 405].includes(erreur.status)) {
-          return api.post(`/forum/threads/${questionId}/reponses/`, { contenu });
-        }
-        throw erreur;
-      }
-    },
+    async () => api.post(`/forum/threads/${questionId}/reponses/`, { contenu }),
     () => {
       const base = etat();
       const fil = base.fils.find((item) => item.id === questionId);
