@@ -16,6 +16,11 @@
     "mobile:build": "npm run build && npx cap sync android"
   },
   "dependencies": {
+    "@capacitor/camera": "^9.0.0",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.544.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

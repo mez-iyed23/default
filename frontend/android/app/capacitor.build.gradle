@@ -8,7 +8,9 @@ android {
 }
 
 dependencies {
-
+    implementation project(':capacitor-camera')
+    implementation project(':capacitor-haptics')
+    implementation project(':capacitor-preferences')
 
 }
 
