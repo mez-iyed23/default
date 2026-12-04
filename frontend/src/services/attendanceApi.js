@@ -72,3 +72,13 @@ export function deciderJustificatif(justificationId, action, reason = "") {
     reason,
   });
 }
+
+/* --- Suivi des absences (P-04 / P-05) ------------------------------------ */
+
+export function mesCompteurs() {
+  return api.get("/presences/counters/");
+}
+
+export function mesAlertes() {
+  return api.get("/presences/alerts/");
+}

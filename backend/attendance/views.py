@@ -279,6 +279,7 @@ class MyAbsencesView(APIView):
                 if justification
                 else justification_service.deadline_for(record)
             )
+            session = record.attendance_session
             payload.append(
                 {
                     "record_id": record.pk,
@@ -295,6 +296,32 @@ class MyAbsencesView(APIView):
                         if justification
                         else None
                     ),
+                    "timeline": [
+                        {
+                            "etape": "ABSENCE_ENREGISTREE",
+                            "libelle": "Absence enregistrée",
+                            "horodatage": record.marked_at,
+                            "acteur": display_name(session.teacher),
+                            "fait": True,
+                        },
+                        {
+                            "etape": "JUSTIFICATIF_DEPOSE",
+                            "libelle": "Justificatif déposé",
+                            "horodatage": justification.submitted_at if justification else None,
+                            "acteur": display_name(request.user),
+                            "fait": justification is not None,
+                        },
+                        {
+                            "etape": "DECISION_N1",
+                            "libelle": "Décision N1",
+                            "horodatage": justification.decided_at if justification else None,
+                            "acteur": display_name(justification.decided_by)
+                            if justification
+                            else "",
+                            "fait": bool(justification and justification.decided_at),
+                            "statut": justification.status if justification else None,
+                        },
+                    ],
                 }
             )
         return Response({"absences": payload, "total": len(payload)})

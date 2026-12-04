@@ -64,8 +64,12 @@ def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
             AttendanceRecord.objects.bulk_update(changed, ["absence_state"])
 
         rate = Decimal(0)
+        absence_rate = Decimal(0)
         if total:
             rate = (Decimal(present) * Decimal(100) / Decimal(total)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            absence_rate = (Decimal(absent) * Decimal(100) / Decimal(total)).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
 
@@ -81,6 +85,7 @@ def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
                 "unjustified_count": unjustified,
                 "pending_count": pending,
                 "attendance_rate": rate,
+                "absence_rate": absence_rate,
             },
         )
         return counter

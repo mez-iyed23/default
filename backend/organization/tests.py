@@ -93,7 +93,7 @@ class SeedDemoTests(APITestCase):
         AttendanceSession = apps.get_model("attendance", "AttendanceSession")
         Justification = apps.get_model("attendance", "Justification")
 
-        self.assertEqual(Seance.objects.count(), 3)
+        self.assertEqual(Seance.objects.count(), 5)
         self.assertEqual(AttendanceSession.objects.count(), 2)
         self.assertEqual(Justification.objects.filter(status="PENDING").count(), 1)
 

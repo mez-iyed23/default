@@ -57,7 +57,7 @@ export const NAV_SECTIONS = [
         to: "/attendance",
         label: "Faire l'appel",
         icon: ClipboardCheck,
-        roles: ["A2"],
+        roles: ["A2", "N1", "N2", "N3"],
         description: "Présences de la séance en cours",
       },
       {
@@ -85,7 +85,7 @@ export const NAV_SECTIONS = [
         to: "/attendance/justifications/review",
         label: "Justifications à valider",
         icon: ShieldCheck,
-        roles: ["N1"],
+        roles: ["N1", "N2", "N3"],
         description: "File de validation du département",
       },
     ],

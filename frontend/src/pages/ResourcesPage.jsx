@@ -63,6 +63,8 @@ export default function ResourcesPage() {
 
   const [modules, setModules] = useState([]);
   const [categories, setCategories] = useState(CATEGORIES_M3);
+  const [specialite, setSpecialite] = useState("TOUS");
+  const [niveau, setNiveau] = useState("TOUS");
   const [moduleCode, setModuleCode] = useState("GL301");
 
   const [ressources, setRessources] = useState([]);
@@ -86,6 +88,60 @@ export default function ResourcesPage() {
     () => modules.find((module) => module.code === moduleCode) ?? null,
     [modules, moduleCode],
   );
+
+  /* --- R-02 : cascade Spécialité → Niveau → Module ------------------------ */
+  const specialites = useMemo(() => {
+    const vues = new Map();
+    modules.forEach((module) => {
+      const identifiant = module.program_id ?? module.program_code;
+      if (identifiant === undefined || identifiant === null) return;
+      vues.set(
+        String(identifiant),
+        module.program_name ?? module.program_code ?? "Programme",
+      );
+    });
+    return [...vues.entries()].map(([id, label]) => ({ id, label }));
+  }, [modules]);
+
+  const modulesParSpecialite = useMemo(
+    () =>
+      modules.filter((module) => {
+        if (specialite === "TOUS") return true;
+        const identifiant = module.program_id ?? module.program_code;
+        return String(identifiant) === String(specialite);
+      }),
+    [modules, specialite],
+  );
+
+  const niveaux = useMemo(() => {
+    const vus = new Set();
+    modulesParSpecialite.forEach((module) => {
+      (module.levels ?? []).forEach((valeur) => vus.add(String(valeur)));
+    });
+    return [...vus].sort((a, b) => Number(a) - Number(b));
+  }, [modulesParSpecialite]);
+
+  const modulesFiltres = useMemo(
+    () =>
+      modulesParSpecialite.filter(
+        (module) =>
+          niveau === "TOUS" ||
+          (module.levels ?? []).map(String).includes(String(niveau)),
+      ),
+    [modulesParSpecialite, niveau],
+  );
+
+  // Le module sélectionné reste toujours cohérent avec la cascade.
+  useEffect(() => {
+    if (!modules.length) return;
+    if (modulesFiltres.some((module) => module.code === moduleCode)) return;
+    const premier = modulesFiltres[0];
+    if (!premier) return;
+    setModuleCode(premier.code);
+    setCategorie("TOUS");
+    setRecherche("");
+    setEpingleSeule(false);
+  }, [modules, modulesFiltres, moduleCode]);
 
   /* --- Taxonomie : modules et catégories ---------------------------------- */
   useEffect(() => {
@@ -219,6 +275,15 @@ export default function ResourcesPage() {
     setCategorie("TOUS");
     setRecherche("");
     setEpingleSeule(false);
+  }
+
+  function changerSpecialite(valeur) {
+    setSpecialite(valeur);
+    setNiveau("TOUS");
+  }
+
+  function changerNiveau(valeur) {
+    setNiveau(valeur);
   }
 
   function reinitialiserFiltres() {
@@ -388,7 +453,13 @@ export default function ResourcesPage() {
       ) : null}
 
       <ResourceFilters
-        modules={modules}
+        modules={modulesFiltres}
+        specialites={specialites}
+        specialite={specialite}
+        onSpecialiteChange={changerSpecialite}
+        niveaux={niveaux}
+        niveau={niveau}
+        onNiveauChange={changerNiveau}
         moduleCode={moduleCode}
         onModuleChange={changerModule}
         categorie={categorie}

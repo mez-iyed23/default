@@ -182,6 +182,7 @@ class EmploiDuTempsSerializer(serializers.ModelSerializer):
     publie_par_nom = serializers.SerializerMethodField()
     nombre_seances = serializers.SerializerMethodField()
     conflits = serializers.SerializerMethodField()
+    historique = serializers.SerializerMethodField()
 
     class Meta:
         model = EmploiDuTemps
@@ -199,6 +200,7 @@ class EmploiDuTempsSerializer(serializers.ModelSerializer):
             "publie_le",
             "nombre_seances",
             "conflits",
+            "historique",
         )
 
     def get_valide_par_nom(self, emploi):
@@ -212,6 +214,33 @@ class EmploiDuTempsSerializer(serializers.ModelSerializer):
 
     def get_conflits(self, emploi):
         return conflits_du_semestre_cache(emploi.semestre)
+
+    def get_historique(self, emploi) -> list[dict]:
+        """W1 : chronologie horodatee Brouillon → Validé & Publié → Verrouillé."""
+        etapes = [
+            {
+                "etape": "BROUILLON",
+                "libelle": "Brouillon",
+                "horodatage": emploi.created_at,
+                "acteur": _nom(emploi.valide_par if emploi.valide_par_id else None),
+                "fait": True,
+            },
+            {
+                "etape": "VALIDEE",
+                "libelle": "Validé & Publié",
+                "horodatage": emploi.publie_le or emploi.valide_le,
+                "acteur": _nom(emploi.publie_par or emploi.valide_par),
+                "fait": emploi.statut in ("VALIDEE", "PUBLIEE"),
+            },
+            {
+                "etape": "VERROUILLE",
+                "libelle": "Verrouillé",
+                "horodatage": emploi.publie_le if emploi.verrouille else None,
+                "acteur": _nom(emploi.publie_par),
+                "fait": bool(emploi.verrouille),
+            },
+        ]
+        return etapes
 
 
 def _nom(user):

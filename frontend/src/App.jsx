@@ -9,6 +9,7 @@ import EmploiDuTempsPage from "./pages/EmploiDuTempsPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import ResourcesPage from "./pages/ResourcesPage";
+import ResourceDetailPage from "./pages/ResourceDetailPage";
 import AttendancePage from "./pages/attendance/AttendancePage";
 import AttendanceQrPage from "./pages/attendance/AttendanceQrPage";
 import AttendanceScanPage from "./pages/attendance/AttendanceScanPage";
@@ -84,6 +85,14 @@ export default function App() {
               element={
                 <RoleGuard roles={["A1", "A2", "N1", "N2", "N3"]}>
                   <ResourcesPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="resources/:id"
+              element={
+                <RoleGuard roles={["A1", "A2", "N1", "N2", "N3"]}>
+                  <ResourceDetailPage />
                 </RoleGuard>
               }
             />

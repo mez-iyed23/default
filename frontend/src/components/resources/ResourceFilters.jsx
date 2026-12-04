@@ -8,6 +8,12 @@ import { FILTRES_CATEGORIES } from "./format";
  */
 export default function ResourceFilters({
   modules = [],
+  specialites = [],
+  specialite = "TOUS",
+  onSpecialiteChange,
+  niveaux = [],
+  niveau = "TOUS",
+  onNiveauChange,
   moduleCode,
   onModuleChange,
   categorie,
@@ -28,6 +34,44 @@ export default function ResourceFilters({
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:flex lg:items-end">
+          {/* R-02 : cascade Spécialité → Niveau → Module */}
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Spécialité
+            </span>
+            <select
+              value={specialite}
+              onChange={(event) => onSpecialiteChange?.(event.target.value)}
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-800 shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none sm:w-48"
+            >
+              <option value="TOUS">Toutes</option>
+              {specialites.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Niveau
+            </span>
+            <select
+              value={niveau}
+              onChange={(event) => onNiveauChange?.(event.target.value)}
+              disabled={niveaux.length === 0}
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-800 shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none disabled:text-slate-400 sm:w-36"
+            >
+              <option value="TOUS">Tous</option>
+              {niveaux.map((item) => (
+                <option key={item} value={item}>
+                  Niveau {item}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Module

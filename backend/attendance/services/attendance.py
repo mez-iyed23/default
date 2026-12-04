@@ -37,9 +37,9 @@ from ..exceptions import (
 )
 from ..models import AttendanceRecord, AttendanceSession
 from ..permissions import has_role
-from .alerts import evaluate_many
+from .alerts import evaluate, evaluate_many
 from .audit import log
-from .counters import recalculate_module
+from .counters import recalculate, recalculate_module
 from .progres import enqueue_session
 
 VALID_STATUSES = {AttendanceStatus.PRESENT, AttendanceStatus.ABSENT}
@@ -246,6 +246,11 @@ def mark(
         marked_by=actor if getattr(actor, "is_authenticated", False) else None,
         marked_at=timezone.now(),
     )
+    # P-05 : une absence enregistree met a jour le taux et peut declencher
+    # l'alerte de seuil (etudiant + departement) sans attendre la cloture.
+    counter = recalculate(record.student_id, session.module_id)
+    evaluate(counter)
+
     log(
         actor,
         "ATTENDANCE_MARKED",
@@ -326,6 +331,11 @@ def bulk_mark(
             )
         )
         existing.add(roster_entry["id"])
+
+    # P-05 : chaque absence enregistree reevalue le seuil de l'etudiant concerne.
+    for record in created:
+        if record.status == AttendanceStatus.ABSENT:
+            evaluate(recalculate(record.student_id, session.module_id))
 
     log(
         actor,

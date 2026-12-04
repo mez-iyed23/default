@@ -328,6 +328,9 @@ class AbsenceCounter(models.Model):
     unjustified_count = models.PositiveIntegerField(default=0)
     pending_count = models.PositiveIntegerField(default=0)
     attendance_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    absence_rate = models.DecimalField(
+        "taux d'absenteisme", max_digits=5, decimal_places=2, default=0
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

@@ -159,6 +159,7 @@ class JustificationSerializer(serializers.ModelSerializer):
     session_date = serializers.DateField(
         source="record.attendance_session.session_date", read_only=True
     )
+    timeline = serializers.SerializerMethodField()
 
     class Meta:
         model = Justification
@@ -180,11 +181,41 @@ class JustificationSerializer(serializers.ModelSerializer):
             "decided_at",
             "decided_by",
             "rejection_reason",
+            "timeline",
         )
         read_only_fields = fields
 
     def get_student_name(self, obj) -> str:
         return obj.record.student_name or display_name(obj.student)
+
+    def get_timeline(self, obj) -> list[dict]:
+        """W2 : chronologie horodatee du circuit du justificatif."""
+        record = obj.record
+        session = record.attendance_session
+        return [
+            {
+                "etape": "ABSENCE_ENREGISTREE",
+                "libelle": "Absence enregistrée",
+                "horodatage": record.marked_at,
+                "acteur": display_name(session.teacher),
+                "fait": True,
+            },
+            {
+                "etape": "JUSTIFICATIF_DEPOSE",
+                "libelle": "Justificatif déposé",
+                "horodatage": obj.submitted_at,
+                "acteur": display_name(obj.student),
+                "fait": True,
+            },
+            {
+                "etape": "DECISION_N1",
+                "libelle": "Décision N1",
+                "horodatage": obj.decided_at,
+                "acteur": display_name(obj.decided_by),
+                "fait": obj.decided_at is not None,
+                "statut": obj.status,
+            },
+        ]
 
 
 class JustificationCreateSerializer(serializers.Serializer):
@@ -200,6 +231,8 @@ class DecisionSerializer(serializers.Serializer):
 class AbsenceCounterSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
     module_label = serializers.CharField(read_only=True)
+    threshold_value = serializers.SerializerMethodField()
+    threshold_reached = serializers.SerializerMethodField()
 
     class Meta:
         model = AbsenceCounter
@@ -217,12 +250,23 @@ class AbsenceCounterSerializer(serializers.ModelSerializer):
             "unjustified_count",
             "pending_count",
             "attendance_rate",
+            "absence_rate",
+            "threshold_value",
+            "threshold_reached",
             "updated_at",
         )
         read_only_fields = fields
 
     def get_student_name(self, obj) -> str:
         return display_name(obj.student)
+
+    def get_threshold_value(self, obj) -> int:
+        from .services.alerts import thresholds
+
+        return thresholds()["UNJUSTIFIED_WARNING"]
+
+    def get_threshold_reached(self, obj) -> bool:
+        return obj.unjustified_count >= self.get_threshold_value(obj)
 
 
 class AttendanceAlertSerializer(serializers.ModelSerializer):

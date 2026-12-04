@@ -98,10 +98,19 @@ def destinataires_seance(seance: Seance) -> set:
 
 
 def notifier(utilisateurs, titre, message, type=NotificationType.INFO, seance=None) -> list:
+    """Notification EDT + miroir dans la boite de reception unifiee (P1).
+
+    La cloche de navigation lit ``notifications.Notification`` : on y copie
+    chaque message pour que la publication de l'emploi du temps, les demandes
+    et les decisions apparaissent au meme endroit que les alertes de presence.
+    """
+    from notifications.models import Notification as NotificationP1
+    from notifications.services import notify as notify_p1
+
     destinataires = set(utilisateurs or [])
     if not destinataires:
         return []
-    return Notification.objects.bulk_create(
+    crees = Notification.objects.bulk_create(
         [
             Notification(
                 utilisateur_id=identifiant,
@@ -113,6 +122,27 @@ def notifier(utilisateurs, titre, message, type=NotificationType.INFO, seance=No
             for identifiant in destinataires
         ]
     )
+    niveau = (
+        NotificationP1.Level.WARNING
+        if type == NotificationType.DEMANDE
+        else NotificationP1.Level.INFO
+    )
+    from django.contrib.auth import get_user_model
+
+    destinataires_objets = get_user_model().objects.filter(
+        pk__in={notification.utilisateur_id for notification in crees}
+    )
+    for destinataire in destinataires_objets:
+        notify_p1(
+            recipient=destinataire,
+            title=titre,
+            message=message,
+            category=NotificationP1.Category.ACADEMIQUE,
+            level=niveau,
+            target_type="seance" if seance is not None else "emploi_du_temps",
+            target_id=str(seance.pk) if seance is not None else "",
+        )
+    return crees
 
 
 def destinataires_par_role(role: str) -> set:

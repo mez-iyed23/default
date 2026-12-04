@@ -177,7 +177,13 @@ class TeachingUnitSerializer(StandardModelSerializer):
 
 
 class ModuleSerializer(StandardModelSerializer):
+    program_id = serializers.IntegerField(source="teaching_unit.program_id", read_only=True)
     program_code = serializers.CharField(source="teaching_unit.program.code", read_only=True)
+    program_name = serializers.CharField(source="teaching_unit.program.name", read_only=True)
+    department_name = serializers.CharField(
+        source="teaching_unit.program.department.name", read_only=True
+    )
+    levels = serializers.SerializerMethodField()
     teaching_unit_code = serializers.CharField(source="teaching_unit.code", read_only=True)
     full_code = serializers.CharField(read_only=True)
     kind_label = serializers.CharField(source="get_kind_display", read_only=True)
@@ -188,7 +194,11 @@ class ModuleSerializer(StandardModelSerializer):
             "id",
             "teaching_unit",
             "teaching_unit_code",
+            "program_id",
             "program_code",
+            "program_name",
+            "department_name",
+            "levels",
             "full_code",
             "code",
             "name",
@@ -202,13 +212,27 @@ class ModuleSerializer(StandardModelSerializer):
         ]
         read_only_fields = [
             "id",
+            "program_id",
             "program_code",
+            "program_name",
+            "department_name",
+            "levels",
             "teaching_unit_code",
             "full_code",
             "kind_label",
             "created_at",
             "updated_at",
         ]
+
+    def get_levels(self, module) -> list[int]:
+        """Niveaux reellement inscrits au parcours du module (filtre R-02)."""
+        return sorted(
+            set(
+                StudentEnrollment.objects.filter(
+                    program_id=module.teaching_unit.program_id
+                ).values_list("level", flat=True)
+            )
+        )
 
 
 class _UserRefSerializer(serializers.Serializer):
