@@ -1,0 +1,326 @@
+"""Serialiseurs DRF du module presences.
+
+Les relations exposees sont celles du socle P1 : ``module`` et ``program``
+(academic_structure), ``academic_year``, ``level`` et ``slot`` pour identifier
+le groupe et le creneau. Aucun identifiant de groupe invente.
+"""
+from __future__ import annotations
+
+from academic_structure.models import AcademicYear, Module, Program
+from rest_framework import serializers
+
+from .models import (
+    AbsenceCounter,
+    AttendanceAlert,
+    AttendanceRecord,
+    AttendanceSession,
+    ExclusionCase,
+    Justification,
+    ProgresSync,
+)
+from .permissions import display_name
+
+
+class AttendanceSessionSerializer(serializers.ModelSerializer):
+    group_id = serializers.IntegerField(read_only=True)
+    group_label = serializers.CharField(read_only=True)
+    module_label = serializers.CharField(read_only=True)
+    teacher_name = serializers.SerializerMethodField()
+    is_open = serializers.BooleanField(read_only=True)
+    qr_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = AttendanceSession
+        fields = (
+            "id",
+            "module",
+            "module_label",
+            "program",
+            "group_id",
+            "group_label",
+            "level",
+            "academic_year",
+            "slot",
+            "timetable_session_id",
+            "teacher",
+            "teacher_name",
+            "method",
+            "status",
+            "session_date",
+            "is_open",
+            "qr_active",
+            "closed_at",
+            "created_at",
+        )
+        read_only_fields = ("teacher", "status", "closed_at", "created_at")
+
+    def get_teacher_name(self, obj) -> str:
+        return display_name(obj.teacher)
+
+
+class SessionCreateSerializer(serializers.Serializer):
+    """Ouverture d'une feuille : module P1 + groupe (parcours, niveau, annee)."""
+
+    module = serializers.PrimaryKeyRelatedField(
+        queryset=Module.objects.select_related("teaching_unit__program")
+    )
+    #: Optionnel : par defaut, le parcours du module (seul parcours valide).
+    program = serializers.PrimaryKeyRelatedField(
+        queryset=Program.objects.select_related("department"), required=False
+    )
+    academic_year = serializers.PrimaryKeyRelatedField(
+        queryset=AcademicYear.objects.all(), required=False, allow_null=True
+    )
+    level = serializers.IntegerField(min_value=1, max_value=8, required=False, default=1)
+    slot = serializers.CharField(required=False, allow_blank=True, max_length=32, default="")
+    session_date = serializers.DateField(required=False)
+    method = serializers.ChoiceField(
+        choices=["MANUAL", "QR"], required=False, default="MANUAL"
+    )
+    timetable_session_id = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1
+    )
+    student_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_empty=False
+    )
+
+    def validate(self, attrs):
+        module = attrs.get("module")
+        program = attrs.get("program")
+        if module is not None and program is None:
+            program = attrs["program"] = module.teaching_unit.program
+        if program and module and module.teaching_unit.program_id != program.pk:
+            raise serializers.ValidationError(
+                {
+                    "module": (
+                        "Ce module appartient a un autre parcours que celui du groupe."
+                    )
+                }
+            )
+        return attrs
+
+
+class AttendanceRecordSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AttendanceRecord
+        fields = (
+            "id",
+            "attendance_session",
+            "student",
+            "matricule",
+            "student_name",
+            "status",
+            "method",
+            "absence_state",
+            "marked_at",
+        )
+        read_only_fields = fields
+
+
+class MarkSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField(required=False)
+    matricule = serializers.CharField(required=False, allow_blank=True)
+    status = serializers.ChoiceField(
+        choices=["PRESENT", "ABSENT"], required=False, default="PRESENT"
+    )
+
+    def validate(self, attrs):
+        if not attrs.get("student_id") and not (attrs.get("matricule") or "").strip():
+            raise serializers.ValidationError(
+                {"detail": "Fournir le matricule ou l'identifiant de l'etudiant."}
+            )
+        return attrs
+
+
+class BulkMarkSerializer(serializers.Serializer):
+    records = MarkSerializer(many=True)
+
+
+class QrScanSerializer(serializers.Serializer):
+    token = serializers.CharField(max_length=200)
+
+
+class JustificationSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    matricule = serializers.CharField(source="record.matricule", read_only=True)
+    module_id = serializers.IntegerField(
+        source="record.attendance_session.module_id", read_only=True
+    )
+    module_label = serializers.CharField(
+        source="record.attendance_session.module_label", read_only=True
+    )
+    group_label = serializers.CharField(
+        source="record.attendance_session.group_label", read_only=True
+    )
+    session_date = serializers.DateField(
+        source="record.attendance_session.session_date", read_only=True
+    )
+
+    class Meta:
+        model = Justification
+        fields = (
+            "id",
+            "record",
+            "student",
+            "student_name",
+            "matricule",
+            "module_id",
+            "module_label",
+            "group_label",
+            "session_date",
+            "reason",
+            "original_filename",
+            "status",
+            "submitted_at",
+            "deadline_at",
+            "decided_at",
+            "decided_by",
+            "rejection_reason",
+        )
+        read_only_fields = fields
+
+    def get_student_name(self, obj) -> str:
+        return obj.record.student_name or display_name(obj.student)
+
+
+class DecisionSerializer(serializers.Serializer):
+    action = serializers.CharField()
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+
+class AbsenceCounterSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    module_label = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = AbsenceCounter
+        fields = (
+            "id",
+            "student",
+            "student_name",
+            "module",
+            "module_label",
+            "program",
+            "total_sessions",
+            "present_count",
+            "absent_count",
+            "justified_count",
+            "unjustified_count",
+            "pending_count",
+            "attendance_rate",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_student_name(self, obj) -> str:
+        return display_name(obj.student)
+
+
+class AttendanceAlertSerializer(serializers.ModelSerializer):
+    module_label = serializers.CharField(read_only=True)
+    student_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AttendanceAlert
+        fields = (
+            "id",
+            "student",
+            "student_name",
+            "module",
+            "module_label",
+            "level",
+            "audience",
+            "unjustified_count",
+            "justified_count",
+            "threshold_value",
+            "message",
+            "notification_reference",
+            "delivered",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_student_name(self, obj) -> str:
+        return display_name(obj.student)
+
+
+class ExclusionCaseSerializer(serializers.ModelSerializer):
+    student_name = serializers.SerializerMethodField()
+    module_label = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = ExclusionCase
+        fields = (
+            "id",
+            "reference",
+            "student",
+            "student_name",
+            "module",
+            "module_label",
+            "group_label",
+            "status",
+            "reason",
+            "proposed_by",
+            "proposed_at",
+            "total_sessions",
+            "absent_count",
+            "justified_count",
+            "unjustified_count",
+            "attendance_rate",
+            "decided_by",
+            "decided_at",
+            "decision_reason",
+            "verification_token",
+            "created_at",
+        )
+        read_only_fields = (
+            "status",
+            "proposed_by",
+            "proposed_at",
+            "decided_by",
+            "decided_at",
+            "decision_reason",
+            "reference",
+            "verification_token",
+            "total_sessions",
+            "absent_count",
+            "justified_count",
+            "unjustified_count",
+            "attendance_rate",
+            "created_at",
+        )
+
+    def get_student_name(self, obj) -> str:
+        return display_name(obj.student)
+
+
+class ExclusionCreateSerializer(serializers.Serializer):
+    student_id = serializers.IntegerField(min_value=1)
+    module_id = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=2000)
+    group_label = serializers.CharField(required=False, allow_blank=True, max_length=150)
+
+
+class ProgresSyncSerializer(serializers.ModelSerializer):
+    matricule = serializers.CharField(source="record.matricule", read_only=True)
+    module_id = serializers.IntegerField(
+        source="record.attendance_session.module_id", read_only=True
+    )
+
+    class Meta:
+        model = ProgresSync
+        fields = (
+            "id",
+            "record",
+            "matricule",
+            "module_id",
+            "idempotency_key",
+            "status",
+            "attempts",
+            "last_error",
+            "external_id",
+            "next_attempt_at",
+            "sent_at",
+            "updated_at",
+        )
+        read_only_fields = fields

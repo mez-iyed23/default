@@ -1,0 +1,9 @@
+"""Configuration de l'application ``authorization``."""
+
+from django.apps import AppConfig
+
+
+class AuthorizationConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "authorization"
+    verbose_name = "Autorisation et rôles"
