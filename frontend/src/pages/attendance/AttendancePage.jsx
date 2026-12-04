@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, RefreshCw, Save, X } from "lucide-react";
+import { Check, CheckCheck, Plus, RefreshCw, Save, Search, X } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
-import { Alert, Button, Card, DataTable, StatusBadge } from "../../design_system";
+import { Alert, Button, Card, DataTable, Modal, StatusBadge } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import {
   fermerSession,
+  lireRoster,
   listerSessions,
   marquerEtudiant,
-  lireRoster,
+  marquerGroupe,
+  ouvrirSession,
 } from "../../services/attendanceApi";
+import { listerModulesEdt } from "../../services/timetableApi";
 
 const STATUTS = [
   { code: "PRESENT", label: "Présent", icone: Check },
@@ -18,24 +21,46 @@ const STATUTS = [
 
 export default function AttendancePage() {
   const { activeRole, isDemo } = useAuth();
-  const peutMarquer = activeRole === "A2";
+  const peutMarquer = activeRole === "A2" || activeRole === "N3";
 
   const [sessions, setSessions] = useState([]);
+  const [modules, setModules] = useState([]);
   const [sessionId, setSessionId] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [recherche, setRecherche] = useState("");
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState(null);
   const [message, setMessage] = useState(null);
+
+  const [ouverture, setOuverture] = useState(false);
+  const [envoiOuverture, setEnvoiOuverture] = useState(false);
+  const [formOuverture, setFormOuverture] = useState({
+    module: "",
+    level: "3",
+    slot: "TD 10:15",
+    session_date: new Date().toISOString().slice(0, 10),
+    method: "MANUAL",
+  });
 
   async function chargerSessions() {
     setChargement(true);
     setErreur(null);
     try {
-      const liste = await listerSessions();
+      const [liste, listeModules] = await Promise.all([
+        listerSessions(),
+        listerModulesEdt().catch(() => []),
+      ]);
       const normalisees = Array.isArray(liste) ? liste : [];
+      const mods = Array.isArray(listeModules) ? listeModules : [];
       setSessions(normalisees);
+      setModules(mods);
+      if (mods.length) {
+        setFormOuverture((f) => (f.module ? f : { ...f, module: String(mods[0].id) }));
+      }
       const ouverte = normalisees.find((session) => session.is_open) ?? normalisees[0];
-      setSessionId(ouverte?.id ?? null);
+      setSessionId((courant) =>
+        courant && normalisees.some((s) => s.id === courant) ? courant : (ouverte?.id ?? null),
+      );
     } catch (error) {
       setErreur(
         error?.status === 403
@@ -71,7 +96,16 @@ export default function AttendancePage() {
   }, [sessionId]);
 
   const session = detail?.session ?? sessions.find((item) => item.id === sessionId) ?? null;
-  const etudiants = detail?.students ?? [];
+  const etudiants = useMemo(() => {
+    const liste = detail?.students ?? [];
+    const q = recherche.trim().toLowerCase();
+    if (!q) return liste;
+    return liste.filter(
+      (e) =>
+        String(e.name || "").toLowerCase().includes(q) ||
+        String(e.matricule || "").toLowerCase().includes(q),
+    );
+  }, [detail?.students, recherche]);
 
   const colonnes = useMemo(
     () => [
@@ -152,15 +186,59 @@ export default function AttendancePage() {
     }
   }
 
+  async function toutMarquerPresent() {
+    if (!session) return;
+    const nonMarques = (detail?.students ?? []).filter((e) => !e.status);
+    if (!nonMarques.length) {
+      setMessage("Tous les étudiants sont déjà pointés.");
+      return;
+    }
+    setErreur(null);
+    try {
+      await marquerGroupe(
+        session.id,
+        nonMarques.map((e) => ({ student_id: e.student_id, status: "PRESENT" })),
+      );
+      setMessage(`${nonMarques.length} étudiant(s) marqué(s) présent(s).`);
+      await chargerRoster(session.id);
+    } catch (error) {
+      setErreur(error?.message ?? "Marquage groupé impossible.");
+    }
+  }
+
   async function cloturer() {
     if (!session) return;
     setErreur(null);
     try {
       const resultat = await fermerSession(session.id);
-      setMessage(`Feuille fermée — ${resultat?.registered ?? 0} étudiant(s) enregistré(s).`);
+      const absents = resultat?.created_absent ?? 0;
+      setMessage(`Feuille fermée — ${absents} absence(s) non pointée(s) finalisée(s).`);
       await chargerSessions();
     } catch (error) {
       setErreur(error?.message ?? "Fermeture impossible.");
+    }
+  }
+
+  async function creerFeuille(event) {
+    event.preventDefault();
+    setErreur(null);
+    setEnvoiOuverture(true);
+    try {
+      const nouvelle = await ouvrirSession({
+        module: Number(formOuverture.module),
+        level: Number(formOuverture.level) || 3,
+        slot: formOuverture.slot.trim(),
+        session_date: formOuverture.session_date,
+        method: formOuverture.method,
+      });
+      setOuverture(false);
+      setMessage("Feuille de présence ouverte.");
+      await chargerSessions();
+      if (nouvelle?.id) setSessionId(nouvelle.id);
+    } catch (error) {
+      setErreur(error?.message ?? "Ouverture de la feuille impossible.");
+    } finally {
+      setEnvoiOuverture(false);
     }
   }
 
@@ -172,11 +250,11 @@ export default function AttendancePage() {
         description={
           session
             ? `${session.module_label} — ${session.group_label}, ${session.session_date}.`
-            : "Sélectionnez une feuille de présence."
+            : "Sélectionnez ou ouvrez une feuille de présence."
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {sessions.length > 1 ? (
+            {sessions.length > 0 ? (
               <select
                 value={sessionId ?? ""}
                 onChange={(event) => setSessionId(Number(event.target.value))}
@@ -185,10 +263,20 @@ export default function AttendancePage() {
               >
                 {sessions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.session_date} — {item.slot || item.group_label}
+                    {item.session_date} — {item.slot || item.group_label} ({item.is_open ? "Ouverte" : "Fermée"})
                   </option>
                 ))}
               </select>
+            ) : null}
+            {peutMarquer ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setOuverture(true)}
+                leftIcon={<Plus aria-hidden="true" className="size-4" />}
+              >
+                Ouvrir une feuille
+              </Button>
             ) : null}
             <Button
               size="sm"
@@ -212,7 +300,7 @@ export default function AttendancePage() {
       />
 
       {erreur ? (
-        <Alert tone="error" title="Action impossible" className="mb-4">
+        <Alert tone="error" title="Action impossible" className="mb-4" onDismiss={() => setErreur(null)}>
           {erreur}
           {isDemo ? " Démarrez le backend Django pour les données réelles." : ""}
         </Alert>
@@ -225,14 +313,42 @@ export default function AttendancePage() {
 
       {!chargement && !sessions.length && !erreur ? (
         <Alert tone="info" title="Aucune feuille de présence" className="mb-4">
-          Ouvrez une séance depuis l'emploi du temps, ou lancez{" "}
-          <code>python manage.py seed_demo</code>.
+          {peutMarquer
+            ? "Cliquez sur « Ouvrir une feuille » pour démarrer l'appel d'un module."
+            : "Aucune feuille de présence enregistrée pour le moment."}
         </Alert>
       ) : null}
 
       <Card
         title={session?.group_label ?? "Groupe"}
-        subtitle={`${etudiants.length} étudiant(s) — ${detail?.registered ?? 0} enregistré(s)`}
+        subtitle={`${detail?.students?.length ?? 0} étudiant(s) — ${detail?.registered ?? 0} enregistré(s)`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={recherche}
+                onChange={(e) => setRecherche(e.target.value)}
+                placeholder="Nom ou matricule…"
+                className="h-8 w-44 rounded-lg border border-hairline bg-white pr-2 pl-8 text-xs focus:border-brand-600 focus:outline-none"
+              />
+            </div>
+            {peutMarquer && session?.is_open ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={toutMarquerPresent}
+                leftIcon={<CheckCheck aria-hidden="true" className="size-3.5" />}
+              >
+                Tout marquer présent
+              </Button>
+            ) : null}
+          </div>
+        }
         padded={false}
       >
         <div className="p-3 sm:p-4">
@@ -246,6 +362,95 @@ export default function AttendancePage() {
           />
         </div>
       </Card>
+
+      <Modal
+        open={ouverture}
+        onClose={() => setOuverture(false)}
+        title="Ouvrir une feuille de présence"
+        description="Initialise le roster figé des étudiants inscrits au module."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setOuverture(false)}>
+              Annuler
+            </Button>
+            <Button
+              type="submit"
+              form="form-ouverture-feuille"
+              loading={envoiOuverture}
+              leftIcon={<Plus aria-hidden="true" className="size-4" />}
+            >
+              Ouvrir la feuille
+            </Button>
+          </>
+        }
+      >
+        <form id="form-ouverture-feuille" onSubmit={creerFeuille} className="space-y-3">
+          <label className="block">
+            <span className="text-xs font-medium text-slate-600">Module *</span>
+            <select
+              required
+              value={formOuverture.module}
+              onChange={(e) => setFormOuverture((f) => ({ ...f, module: e.target.value }))}
+              className="mt-1 h-9 w-full rounded-lg border border-hairline bg-white px-2.5 text-sm"
+            >
+              {modules.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.code} — {m.nom}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Niveau *</span>
+              <input
+                type="number"
+                min="1"
+                max="8"
+                required
+                value={formOuverture.level}
+                onChange={(e) => setFormOuverture((f) => ({ ...f, level: e.target.value }))}
+                className="mt-1 h-9 w-full rounded-lg border border-hairline bg-white px-2.5 text-sm"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Méthode</span>
+              <select
+                value={formOuverture.method}
+                onChange={(e) => setFormOuverture((f) => ({ ...f, method: e.target.value }))}
+                className="mt-1 h-9 w-full rounded-lg border border-hairline bg-white px-2.5 text-sm"
+              >
+                <option value="MANUAL">Appel manuel</option>
+                <option value="QR">QR dynamique</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Créneau</span>
+              <input
+                value={formOuverture.slot}
+                onChange={(e) => setFormOuverture((f) => ({ ...f, slot: e.target.value }))}
+                placeholder="Ex. TD mardi 10:15"
+                maxLength={32}
+                className="mt-1 h-9 w-full rounded-lg border border-hairline bg-white px-2.5 text-sm"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Date *</span>
+              <input
+                type="date"
+                required
+                value={formOuverture.session_date}
+                onChange={(e) => setFormOuverture((f) => ({ ...f, session_date: e.target.value }))}
+                className="mt-1 h-9 w-full rounded-lg border border-hairline bg-white px-2.5 text-sm"
+              />
+            </label>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 }

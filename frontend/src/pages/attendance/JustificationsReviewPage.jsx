@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Check, Eye, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, Download, Eye, X } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
 import { Alert, Button, Card, DataTable, Modal, StatusBadge } from "../../design_system";
@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import {
   deciderJustificatif,
   listerJustificatifs,
+  telechargerDocumentJustificatif,
 } from "../../services/attendanceApi";
 
 const STATUTS = {
@@ -15,8 +16,18 @@ const STATUTS = {
   REJECTED: "Rejeté",
 };
 
+const ONGLETS = [
+  { code: "PENDING", label: "En attente" },
+  { code: "ACCEPTED", label: "Acceptés" },
+  { code: "REJECTED", label: "Rejetés" },
+  { code: "", label: "Tous" },
+];
+
 export default function JustificationsReviewPage() {
-  const { isDemo } = useAuth();
+  const { activeRole, isDemo } = useAuth();
+  const peutDecider = activeRole === "N1" || activeRole === "N3";
+
+  const [statutFiltre, setStatutFiltre] = useState("PENDING");
   const [demandes, setDemandes] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState(null);
@@ -25,11 +36,12 @@ export default function JustificationsReviewPage() {
   const [motifRejet, setMotifRejet] = useState("");
   const [envoi, setEnvoi] = useState(false);
 
-  async function charger() {
+  const charger = useCallback(async () => {
     setChargement(true);
     setErreur(null);
     try {
-      const liste = await listerJustificatifs({ status: "PENDING" });
+      const params = statutFiltre ? { status: statutFiltre } : {};
+      const liste = await listerJustificatifs(params);
       setDemandes(Array.isArray(liste) ? liste : []);
     } catch (error) {
       setErreur(
@@ -41,21 +53,25 @@ export default function JustificationsReviewPage() {
     } finally {
       setChargement(false);
     }
-  }
+  }, [statutFiltre]);
 
   useEffect(() => {
     charger();
-  }, []);
+  }, [charger]);
 
   async function decider(action) {
     if (!selection) return;
+    if (action === "REJECT" && !motifRejet.trim()) {
+      setErreur("Veuillez préciser un motif de rejet.");
+      return;
+    }
     setEnvoi(true);
     setErreur(null);
     try {
       await deciderJustificatif(
         selection.id,
         action,
-        action === "REJECT" ? motifRejet : "",
+        action === "REJECT" ? motifRejet.trim() : "",
       );
       setMessage(
         action === "ACCEPT"
@@ -69,6 +85,14 @@ export default function JustificationsReviewPage() {
       setErreur(error?.message ?? "Décision impossible.");
     } finally {
       setEnvoi(false);
+    }
+  }
+
+  async function telechargerPiece(item) {
+    try {
+      await telechargerDocumentJustificatif(item.id);
+    } catch (error) {
+      setErreur(error?.message ?? "Téléchargement du document impossible.");
     }
   }
 
@@ -113,9 +137,13 @@ export default function JustificationsReviewPage() {
           variant="ghost"
           size="sm"
           leftIcon={<Eye aria-hidden="true" className="size-4" />}
-          onClick={() => setSelection(ligne)}
+          onClick={() => {
+            setSelection(ligne);
+            setMotifRejet("");
+            setErreur(null);
+          }}
         >
-          Examiner
+          {peutDecider && ligne.status === "PENDING" ? "Examiner" : "Consulter"}
         </Button>
       ),
     },
@@ -126,16 +154,39 @@ export default function JustificationsReviewPage() {
       <PageHeader
         eyebrow="M2 · Présences"
         title="Justifications à valider"
-        description="File de validation du département — la décision est enregistrée et auditée côté serveur."
+        description={
+          peutDecider
+            ? "File de validation du département — la décision est enregistrée et auditée côté serveur."
+            : "Consultation en lecture seule de l'état des justificatifs."
+        }
         actions={
-          <Button size="sm" variant="secondary" onClick={charger}>
-            Actualiser
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex overflow-hidden rounded-lg border border-hairline">
+              {ONGLETS.map((onglet) => (
+                <button
+                  key={onglet.code || "ALL"}
+                  type="button"
+                  onClick={() => setStatutFiltre(onglet.code)}
+                  className={[
+                    "px-2.5 py-1.5 text-xs font-medium transition",
+                    statutFiltre === onglet.code
+                      ? "bg-brand-600 text-white"
+                      : "bg-white text-slate-600 hover:bg-canvas",
+                  ].join(" ")}
+                >
+                  {onglet.label}
+                </button>
+              ))}
+            </div>
+            <Button size="sm" variant="secondary" onClick={charger}>
+              Actualiser
+            </Button>
+          </div>
         }
       />
 
       {erreur ? (
-        <Alert tone="error" title="Action impossible" className="mb-4">
+        <Alert tone="error" title="Action impossible" className="mb-4" onDismiss={() => setErreur(null)}>
           {erreur}
           {isDemo ? " Démarrez le backend Django pour la file réelle." : ""}
         </Alert>
@@ -148,7 +199,7 @@ export default function JustificationsReviewPage() {
 
       <Card
         title="Demandes reçues"
-        subtitle={`${demandes.length} en attente`}
+        subtitle={`${demandes.length} dossier(s)`}
         padded={false}
       >
         <div className="p-3 sm:p-4">
@@ -157,7 +208,7 @@ export default function JustificationsReviewPage() {
             rows={demandes}
             loading={chargement}
             caption="Justifications à valider"
-            emptyMessage="Aucune justification en attente."
+            emptyMessage="Aucune justification pour ce filtre."
           />
         </div>
       </Card>
@@ -174,21 +225,26 @@ export default function JustificationsReviewPage() {
             <Button variant="secondary" onClick={() => setSelection(null)}>
               Fermer
             </Button>
-            <Button
-              variant="danger"
-              loading={envoi}
-              leftIcon={<X aria-hidden="true" className="size-4" />}
-              onClick={() => decider("REJECT")}
-            >
-              Rejeter
-            </Button>
-            <Button
-              loading={envoi}
-              leftIcon={<Check aria-hidden="true" className="size-4" />}
-              onClick={() => decider("ACCEPT")}
-            >
-              Accepter
-            </Button>
+            {peutDecider && selection?.status === "PENDING" ? (
+              <>
+                <Button
+                  variant="danger"
+                  loading={envoi}
+                  disabled={!motifRejet.trim()}
+                  leftIcon={<X aria-hidden="true" className="size-4" />}
+                  onClick={() => decider("REJECT")}
+                >
+                  Rejeter
+                </Button>
+                <Button
+                  loading={envoi}
+                  leftIcon={<Check aria-hidden="true" className="size-4" />}
+                  onClick={() => decider("ACCEPT")}
+                >
+                  Accepter
+                </Button>
+              </>
+            ) : null}
           </>
         }
       >
@@ -212,18 +268,41 @@ export default function JustificationsReviewPage() {
                 {selection.reason}
               </p>
             </div>
-            <div>
-              <label htmlFor="motif-rejet" className="mb-1 block text-xs font-medium text-slate-600">
-                Motif du rejet (obligatoire pour rejeter)
-              </label>
-              <textarea
-                id="motif-rejet"
-                rows={2}
-                value={motifRejet}
-                onChange={(event) => setMotifRejet(event.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
-              />
-            </div>
+            {selection.original_filename || selection.has_document ? (
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => telechargerPiece(selection)}
+                  leftIcon={<Download aria-hidden="true" className="size-4" />}
+                >
+                  Télécharger la pièce ({selection.original_filename || "justificatif.pdf"})
+                </Button>
+              </div>
+            ) : null}
+            {selection.rejection_reason ? (
+              <div>
+                <p className="text-xs text-slate-500">Motif du rejet</p>
+                <p className="mt-1 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {selection.rejection_reason}
+                </p>
+              </div>
+            ) : null}
+            {peutDecider && selection.status === "PENDING" ? (
+              <div>
+                <label htmlFor="motif-rejet" className="mb-1 block text-xs font-medium text-slate-600">
+                  Motif du rejet (obligatoire pour rejeter)
+                </label>
+                <textarea
+                  id="motif-rejet"
+                  rows={2}
+                  value={motifRejet}
+                  onChange={(event) => setMotifRejet(event.target.value)}
+                  placeholder="Précisez la raison en cas de refus…"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>

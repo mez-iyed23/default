@@ -32,7 +32,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('academic_structure', '0001_initial'),
-        ('attendance', '0001_initial'),
+        ('attendance', '0002_absencecounter_absence_rate'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

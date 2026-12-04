@@ -20,6 +20,7 @@ env/
 # Base de donnees et medias locaux
 *.sqlite3
 db.sqlite3
+r2_pedagogie
 media/
 staticfiles/
 

@@ -5,12 +5,18 @@ import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { Alert, Button } from "../design_system";
 import { useAuth } from "../context/AuthContext";
 
+const COMPTES_DEMO = [
+  { role: "A1", matricule: "ETU-2026-014", label: "Étudiant (014)" },
+  { role: "A1", matricule: "ETU-2026-015", label: "Étudiant seuil (015)" },
+  { role: "A2", matricule: "ENS-0042", label: "Enseignant" },
+  { role: "A3", matricule: "A3-LOGISTIQUE", label: "Support A3" },
+  { role: "N1", matricule: "N1-DEPARTEMENT", label: "Département N1" },
+  { role: "N2", matricule: "N2-FACULTE", label: "Faculté N2" },
+  { role: "N3", matricule: "N3-RECTORAT", label: "Rectorat N3" },
+];
+
 /**
  * Connexion au socle P1 : `POST /api/v1/auth/login/` avec le matricule.
- *
- * En aperçu hors ligne (`VITE_DEMO_MODE=true`), le formulaire ouvre directement
- * le profil de démonstration ; sinon les identifiants sont réellement vérifiés
- * par Django et le jeton DRF est conservé par le client API.
  */
 export default function LoginPage() {
   const { login, isAuthenticated, isLoading, isDemo, mode } = useAuth();
@@ -46,6 +52,11 @@ export default function LoginPage() {
     }
   }
 
+  function preRemplir(compteMatricule) {
+    setMatricule(compteMatricule);
+    if (!password) setPassword("demo12345");
+  }
+
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
@@ -55,9 +66,9 @@ export default function LoginPage() {
           </span>
           <div>
             <p className="text-sm font-semibold tracking-tight text-ink">
-              Espace pédagogique
+              PUI · R2 Pédagogie
             </p>
-            <p className="text-xs text-slate-500">R2 Pédagogie — socle P1</p>
+            <p className="text-xs text-slate-500">Espace pédagogique unifié — socle P1</p>
           </div>
         </div>
 
@@ -127,17 +138,31 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-5 flex items-start gap-2 border-t border-hairline pt-4 text-xs text-slate-500">
+          <div className="mt-5 border-t border-hairline pt-4">
+            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              Comptes de démonstration (mot de passe : demo12345)
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {COMPTES_DEMO.map((compte) => (
+                <button
+                  key={compte.matricule}
+                  type="button"
+                  onClick={() => preRemplir(compte.matricule)}
+                  className="inline-flex items-center gap-1 rounded-md border border-hairline bg-canvas px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                >
+                  <span className="font-bold text-brand-700">{compte.role}</span>
+                  <span>{compte.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p className="mt-4 flex items-start gap-2 border-t border-hairline pt-4 text-xs text-slate-500">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
             Les rôles (A1, A2, A3, N1, N2, N3) sont attribués par le backend : le
             client ne fait qu'afficher ceux qui sont accordés.
           </p>
         </div>
-
-        <p className="mt-4 text-center text-xs text-slate-400">
-          Jeu de démonstration : <code>python manage.py seed_demo</code> — mot de passe{" "}
-          <code>demo12345</code>.
-        </p>
       </div>
     </div>
   );

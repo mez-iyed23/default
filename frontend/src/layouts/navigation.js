@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
@@ -7,6 +8,7 @@ import {
   QrCode,
   ScanLine,
   Shapes,
+  ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
 
@@ -87,6 +89,20 @@ export const NAV_SECTIONS = [
         icon: ShieldCheck,
         roles: ["N1", "N2", "N3"],
         description: "File de validation du département",
+      },
+      {
+        to: "/attendance/reports",
+        label: "Rapports d'assiduité",
+        icon: BarChart3,
+        roles: ["A1", "A2", "N1", "N2", "N3"],
+        description: "Export CSV/PDF et suivi PROGRES",
+      },
+      {
+        to: "/attendance/exclusions",
+        label: "Exclusions d'examen",
+        icon: ShieldAlert,
+        roles: ["A2", "N1", "N2", "N3"],
+        description: "Propositions N1 et décisions N2",
       },
     ],
   },

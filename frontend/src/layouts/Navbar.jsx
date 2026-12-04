@@ -38,7 +38,11 @@ function liensPourRole(role) {
                       : role === "N2"
                         ? "Supervision N2"
                         : "Rectorat N3"
-                    : item.label,
+                    : item.to === "/attendance/reports"
+                      ? "Rapports"
+                      : item.to === "/attendance/exclusions"
+                        ? "Exclusions"
+                        : item.label,
     }));
 }
 

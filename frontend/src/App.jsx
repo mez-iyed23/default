@@ -12,7 +12,9 @@ import ResourcesPage from "./pages/ResourcesPage";
 import ResourceDetailPage from "./pages/ResourceDetailPage";
 import AttendancePage from "./pages/attendance/AttendancePage";
 import AttendanceQrPage from "./pages/attendance/AttendanceQrPage";
+import AttendanceReportsPage from "./pages/attendance/AttendanceReportsPage";
 import AttendanceScanPage from "./pages/attendance/AttendanceScanPage";
+import ExclusionsPage from "./pages/attendance/ExclusionsPage";
 import JustificationsPage from "./pages/attendance/JustificationsPage";
 import JustificationsReviewPage from "./pages/attendance/JustificationsReviewPage";
 
@@ -75,6 +77,22 @@ export default function App() {
               element={
                 <RoleGuard roles={["N1", "N2", "N3"]}>
                   <JustificationsReviewPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="attendance/reports"
+              element={
+                <RoleGuard roles={["A1", "A2", "N1", "N2", "N3"]}>
+                  <AttendanceReportsPage />
+                </RoleGuard>
+              }
+            />
+            <Route
+              path="attendance/exclusions"
+              element={
+                <RoleGuard roles={["A2", "N1", "N2", "N3"]}>
+                  <ExclusionsPage />
                 </RoleGuard>
               }
             />

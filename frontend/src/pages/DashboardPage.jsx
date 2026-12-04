@@ -316,17 +316,22 @@ export default function DashboardPage() {
 
         <section aria-label="Activité pédagogique" className="min-w-0 space-y-4">
           <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-            {modules.length ? (
+            {chargement && !modules.length ? (
+              Array.from({ length: 4 }).map((_, index) => (
+                <div
+                  key={index}
+                  className="h-28 animate-pulse rounded-card border border-hairline bg-white"
+                />
+              ))
+            ) : modules.length ? (
               modules.map((module) => <ModuleCard key={module.key} module={module} />)
             ) : (
               <div className="sm:col-span-2">
                 <Card title={estEtudiant ? "Présences par module" : "Séances par module"}>
                   <EmptyState>
-                    {chargement
-                      ? "Chargement des données pédagogiques…"
-                      : estEtudiant
-                        ? "Aucun indicateur de présence disponible pour le moment."
-                        : "Aucune séance planifiée pour le moment."}
+                    {estEtudiant
+                      ? "Aucun indicateur de présence disponible pour le moment."
+                      : "Aucune séance planifiée pour le moment."}
                   </EmptyState>
                 </Card>
               </div>
@@ -495,22 +500,69 @@ export default function DashboardPage() {
           </Card>
 
           {activeRole === "A1" ? (
+            <div className="space-y-2">
+              <Link
+                to="/attendance/justifications"
+                className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
+              >
+                Suivre mes justificatifs
+                <span className="mt-1 block font-normal text-brand-700">
+                  {compteurs.reduce((total, compteur) => total + Number(compteur.pending_count || 0), 0)} absence(s) en attente
+                </span>
+              </Link>
+              <Link
+                to="/attendance/qr/scan"
+                className="block rounded-card border border-hairline bg-white px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/40"
+              >
+                Scanner un QR de séance
+              </Link>
+            </div>
+          ) : activeRole === "A2" ? (
+            <div className="space-y-2">
+              <Link
+                to="/attendance"
+                className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
+              >
+                Faire l'appel / QR dynamique
+                <span className="mt-1 block font-normal text-brand-700">
+                  Gérer les feuilles de présence
+                </span>
+              </Link>
+              <Link
+                to="/resources"
+                className="block rounded-card border border-hairline bg-white px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/40"
+              >
+                Déposer ou épingler une ressource
+              </Link>
+            </div>
+          ) : activeRole === "A3" ? (
             <Link
-              to="/attendance/justifications"
+              to="/emploi-du-temps"
               className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
             >
-              Suivre mes justificatifs
+              Consulter les salles &amp; l'EDT
               <span className="mt-1 block font-normal text-brand-700">
-                {compteurs.reduce((total, compteur) => total + Number(compteur.pending_count || 0), 0)} absence(s) en attente
+                Vérifier la disponibilité R13
               </span>
             </Link>
           ) : activeRole === "N1" || activeRole === "N2" || activeRole === "N3" ? (
-            <Link
-              to="/attendance/justifications/review"
-              className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
-            >
-              Accéder au workflow {activeRole}
-            </Link>
+            <div className="space-y-2">
+              <Link
+                to="/attendance/justifications/review"
+                className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
+              >
+                Accéder au workflow {activeRole}
+                <span className="mt-1 block font-normal text-brand-700">
+                  Justificatifs &amp; suivi département
+                </span>
+              </Link>
+              <Link
+                to="/attendance/exclusions"
+                className="block rounded-card border border-hairline bg-white px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/40"
+              >
+                Exclusions d'examen &amp; Rapports
+              </Link>
+            </div>
           ) : null}
         </aside>
       </div>

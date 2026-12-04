@@ -9,6 +9,7 @@ import {
   Trash2,
   UploadCloud,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 
 import { Button, StatusBadge } from "../../design_system";
 import {
@@ -83,7 +84,14 @@ export default function ResourceCard({
         </div>
 
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-slate-900">{ressource.titre}</h3>
+          <h3 className="text-sm font-semibold text-slate-900">
+            <Link
+              to={`/resources/${ressource.id}`}
+              className="transition hover:text-brand-700 hover:underline"
+            >
+              {ressource.titre}
+            </Link>
+          </h3>
           {ressource.description ? (
             <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">
               {ressource.description}

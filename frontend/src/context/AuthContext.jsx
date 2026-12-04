@@ -22,9 +22,9 @@ export const ROLES = {
   A1: { code: "A1", label: "Étudiant", description: "Consultation des ressources et présences" },
   A2: { code: "A2", label: "Enseignant", description: "Dépôt de ressources, présences, QR" },
   A3: { code: "A3", label: "Administration", description: "Emploi du temps et scolarité" },
-  N1: { code: "N1", label: "Chef de département", description: "Validation des justifications" },
-  N2: { code: "N2", label: "Doyen", description: "Pilotage et consultation" },
-  N3: { code: "N3", label: "Scolarité", description: "Ressources et emploi du temps" },
+  N1: { code: "N1", label: "Chef de département", description: "Gestion EDT, validation des justificatifs" },
+  N2: { code: "N2", label: "Doyen", description: "Pilotage, exclusions et consultation" },
+  N3: { code: "N3", label: "Scolarité / Rectorat", description: "Supervision globale" },
 };
 
 export const ROLE_CODES = Object.keys(ROLES);
@@ -35,28 +35,120 @@ export function roleLabel(code) {
 }
 
 const ACTIVE_ROLE_STORAGE_KEY = "p4.activeRole";
+const DEMO_USER_STORAGE_KEY = "p4.demoUser";
 
-/** Comptes de démonstration : aucun serveur d'auth requis. */
+/** Comptes de démonstration alignés sur `seed_demo.py`. */
 export const DEMO_USERS = {
   direction: {
     matricule: "DEMO-0001",
     full_name: "Yasmine Belkacem",
     email: "yasmine.belkacem@example.com",
+    departement: "Génie logiciel",
+    specialite: "GL",
+    niveau: "L3",
+    groupe: "Tous les groupes",
     roles: ["A1", "A2", "A3", "N1", "N2", "N3"],
   },
-  etudiant: {
+  "ETU-2026-014": {
     matricule: "ETU-2026-014",
     full_name: "Lina Haddad",
     email: "lina.haddad@example.com",
+    departement: "Génie logiciel",
+    specialite: "Licence GL",
+    niveau: "L3",
+    groupe: "Groupe 1 (GL301)",
     roles: ["A1"],
   },
-  enseignant: {
+  "ETU-2026-015": {
+    matricule: "ETU-2026-015",
+    full_name: "Karim Bensalem",
+    email: "karim.bensalem@example.com",
+    departement: "Génie logiciel",
+    specialite: "Licence GL",
+    niveau: "L3",
+    groupe: "Groupe 1 (GL301)",
+    roles: ["A1"],
+  },
+  "ETU-2026-021": {
+    matricule: "ETU-2026-021",
+    full_name: "Sami Bouzid",
+    email: "sami.bouzid@example.com",
+    departement: "Génie logiciel",
+    specialite: "Licence GL",
+    niveau: "L3",
+    groupe: "Groupe 1 (GL301)",
+    roles: ["A1"],
+  },
+  "ETU-2026-099": {
+    matricule: "ETU-2026-099",
+    full_name: "Ines Ferhat",
+    email: "ines.ferhat@example.com",
+    departement: "Génie logiciel",
+    specialite: "Licence GL",
+    niveau: "L3",
+    groupe: "Groupe 2 (GL302)",
+    roles: ["A1"],
+  },
+  "ENS-0042": {
     matricule: "ENS-0042",
     full_name: "Amine Cherif",
     email: "amine.cherif@example.com",
+    departement: "Génie logiciel",
+    specialite: "GL301 / GL302",
+    niveau: "L3",
+    groupe: "Enseignant responsable",
     roles: ["A2"],
   },
+  "A3-LOGISTIQUE": {
+    matricule: "A3-LOGISTIQUE",
+    full_name: "Houda Mansouri",
+    email: "a3@example.com",
+    departement: "Scolarité & Logistique",
+    specialite: "FST",
+    niveau: "—",
+    groupe: "Support",
+    roles: ["A3"],
+  },
+  "N1-DEPARTEMENT": {
+    matricule: "N1-DEPARTEMENT",
+    full_name: "Amina Trabelsi",
+    email: "n1@example.com",
+    departement: "Génie logiciel",
+    specialite: "Département GL",
+    niveau: "L1–M2",
+    groupe: "Chef de département",
+    roles: ["N1"],
+  },
+  "N2-FACULTE": {
+    matricule: "N2-FACULTE",
+    full_name: "Rachid Amrani",
+    email: "n2@example.com",
+    departement: "Faculté des Sciences et Technologies",
+    specialite: "FST",
+    niveau: "—",
+    groupe: "Décanat",
+    roles: ["N2"],
+  },
+  "N3-RECTORAT": {
+    matricule: "N3-RECTORAT",
+    full_name: "Farid Benali",
+    email: "n3@example.com",
+    departement: "Rectorat",
+    specialite: "Université",
+    niveau: "—",
+    groupe: "Direction générale",
+    roles: ["N3"],
+  },
 };
+
+function trouverDemoParMatricule(matricule) {
+  const cle = String(matricule ?? "").trim().toUpperCase();
+  if (!cle) return DEMO_USERS.direction;
+  if (DEMO_USERS[cle]) return DEMO_USERS[cle];
+  if (cle === "ETUDIANT") return DEMO_USERS["ETU-2026-014"];
+  if (cle === "ENSEIGNANT") return DEMO_USERS["ENS-0042"];
+  return DEMO_USERS.direction;
+}
 
 const MODE_DEMO_CONFIGURE = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
   .trim()
@@ -122,6 +214,9 @@ export function normaliserUtilisateur(profil = {}) {
     email: source.email ?? "",
     roles,
     departement: source.departement ?? source.department ?? "",
+    specialite: source.specialite ?? source.specialty ?? "",
+    niveau: source.niveau ?? source.level ?? "",
+    groupe: source.groupe ?? source.group_label ?? "",
     photo_url: source.photo_url ?? null,
   };
 }
@@ -146,6 +241,25 @@ function memoriserRole(role) {
   }
 }
 
+function lireDemoMemorise(defaut) {
+  try {
+    const cle = window.localStorage.getItem(DEMO_USER_STORAGE_KEY);
+    if (cle && DEMO_USERS[cle]) return DEMO_USERS[cle];
+  } catch {
+    /* ignore */
+  }
+  return DEMO_USERS[defaut] ?? DEMO_USERS.direction;
+}
+
+function memoriserDemo(matricule) {
+  try {
+    if (matricule) window.localStorage.setItem(DEMO_USER_STORAGE_KEY, matricule);
+    else window.localStorage.removeItem(DEMO_USER_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function AuthProvider({ children, demoUser = "direction" }) {
   const [user, setUser] = useState(null);
   const [activeRole, setActiveRole] = useState(null);
@@ -163,9 +277,16 @@ export function AuthProvider({ children, demoUser = "direction" }) {
     return normalise;
   }, []);
 
-  const appliquerDemo = useCallback(() => {
-    appliquerUtilisateur(DEMO_USERS[demoUser] ?? DEMO_USERS.direction, "demo");
-  }, [appliquerUtilisateur, demoUser]);
+  const appliquerDemo = useCallback(
+    (matricule) => {
+      const compte = matricule
+        ? trouverDemoParMatricule(matricule)
+        : lireDemoMemorise(demoUser);
+      memoriserDemo(compte.matricule);
+      appliquerUtilisateur(compte, "demo");
+    },
+    [appliquerUtilisateur, demoUser],
+  );
 
   /* Chargement initial : vrai profil P1, sinon repli sur l'aperçu de démo. */
   useEffect(() => {
@@ -182,9 +303,6 @@ export function AuthProvider({ children, demoUser = "direction" }) {
         if (!annule) appliquerUtilisateur(profil, "session");
       } catch (erreur) {
         if (annule) return;
-        // `status` absent = erreur réseau : le backend n'est pas joignable, on
-        // bascule sur l'aperçu local. Un 401 signifie au contraire que l'API
-        // répond : l'utilisateur n'est simplement pas connecté.
         if (DEMO_MODE_ACTIF && !erreur?.status) {
           appliquerDemo();
           setError("Aperçu local : API d'authentification injoignable.");
@@ -222,8 +340,7 @@ export function AuthProvider({ children, demoUser = "direction" }) {
   const login = useCallback(
     async ({ matricule, password } = {}) => {
       if (DEMO_HORS_LIGNE) {
-        // Aperçu local : aucun mot de passe n'est vérifié ici (le backend le fait).
-        appliquerDemo();
+        appliquerDemo(matricule);
         return { demo: true };
       }
 
@@ -241,9 +358,8 @@ export function AuthProvider({ children, demoUser = "direction" }) {
         const complet = await api.get(AUTH_ME_PATH);
         return appliquerUtilisateur(complet, "session");
       } catch (erreur) {
-        // Backend injoignable : repli sur l'aperçu local (mode `auto` seul).
         if (DEMO_MODE_ACTIF && !erreur?.status) {
-          appliquerDemo();
+          appliquerDemo(matricule);
           return { demo: true };
         }
         throw erreur;
@@ -260,12 +376,13 @@ export function AuthProvider({ children, demoUser = "direction" }) {
     } finally {
       api.clearToken();
       memoriserRole(null);
+      memoriserDemo(null);
       setUser(null);
       setActiveRole(null);
       setStatus("anonymous");
       setMode("session");
     }
-  }, [appliquerDemo]);
+  }, []);
 
   const refreshUser = useCallback(async () => {
     const profil = await api.get(AUTH_ME_PATH);
