@@ -89,7 +89,9 @@ function normaliserRoles(brut) {
 
 /** Tolère les différentes formes renvoyées par P1 (`UserRole`, profil aplati...). */
 export function normaliserUtilisateur(profil = {}) {
-  const roles = normaliserRoles(profil.roles ?? profil.role_assignments ?? []);
+  const roles = normaliserRoles(
+    profil.roles ?? profil.role_assignments ?? profil.role ?? [],
+  );
   const nomComplet =
     profil.full_name ||
     [profil.first_name, profil.last_name].filter(Boolean).join(" ").trim() ||
