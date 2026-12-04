@@ -7,6 +7,7 @@ double comptage.
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Iterable
 
 from django.db import transaction
 
@@ -93,6 +94,15 @@ def recalculate_student(student_id: int) -> list[AbsenceCounter]:
         .distinct()
     )
     return [recalculate(student_id, module_id) for module_id in module_ids]
+
+
+def recalculate_students(student_ids: Iterable[int], module_id: int) -> list[AbsenceCounter]:
+    """Recalcule uniquement les compteurs des etudiants indiques pour un module.
+
+    A la cloture d'une feuille, seuls les inscrits de cette feuille voient
+    leurs compteurs changer : inutile de recalculer tout le module.
+    """
+    return [recalculate(student_id, module_id) for student_id in sorted(set(student_ids))]
 
 
 def recalculate_module(module_id: int) -> list[AbsenceCounter]:

@@ -15,6 +15,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from core.exceptions import IntegrationError
@@ -100,22 +101,28 @@ def enqueue_session(session: AttendanceSession) -> int:
 
 def sync_pending(limit: int = 50) -> dict:
     now = timezone.now()
-    pending = ProgresSync.objects.select_related(
-        "record", "record__attendance_session", "record__attendance_session__module"
-    ).filter(status__in=[ProgresSyncStatus.PENDING, ProgresSyncStatus.FAILED])
+    # Un echec ayant epuise ses tentatives n'est plus jamais relance
+    # automatiquement (auparavant il etait renvoye a chaque synchronisation).
+    pending = (
+        ProgresSync.objects.select_related(
+            "record",
+            "record__attendance_session__module__teaching_unit__program",
+            "record__attendance_session__program",
+            "record__attendance_session__academic_year",
+        )
+        .filter(
+            Q(status=ProgresSyncStatus.PENDING)
+            | Q(status=ProgresSyncStatus.FAILED, attempts__lt=max_attempts())
+        )
+        .filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now))
+        .order_by("pk")[:limit]
+    )
 
     sent = failed = skipped = 0
-    processed = 0
     is_configured = configured()
     client = AttendanceProgresClient(transport=HttpTransport()) if is_configured else None
 
     for sync in pending:
-        if processed >= limit:
-            break
-        if sync.next_attempt_at and sync.next_attempt_at > now:
-            continue
-        processed += 1
-
         if client is None:
             sync.status = ProgresSyncStatus.SKIPPED
             sync.last_error = "PROGRES non configure (settings.PROGRES['BASE_URL'] vide)."
@@ -175,8 +182,10 @@ def sync_pending(limit: int = 50) -> dict:
     }
 
 
-def status_summary() -> dict:
-    counts: dict[str, int] = {}
-    for status, _label in PROGRES_SYNC_STATUS_CHOICES:
-        counts[status] = ProgresSync.objects.filter(status=status).count()
+def status_summary(queryset=None) -> dict:
+    """Compteurs par statut (une seule requete), sur la portee fournie."""
+    base = ProgresSync.objects.all() if queryset is None else queryset
+    counts: dict[str, int] = {status: 0 for status, _label in PROGRES_SYNC_STATUS_CHOICES}
+    for row in base.order_by().values("status").annotate(total=Count("pk")):
+        counts[row["status"]] = row["total"]
     return {"configured": configured(), "counts": counts}

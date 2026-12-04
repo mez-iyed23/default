@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta
 
+import os
+
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -19,6 +22,20 @@ from .counters import recalculate
 PDF_MAGIC = b"%PDF-"
 DEFAULT_DEADLINE_DAYS = 3
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
+MAX_REASON_LENGTH = 2000
+
+
+def _already_submitted() -> ValidationError:
+    return ValidationError(
+        {"detail": "Un justificatif a deja ete depose pour cette absence."},
+        code="JUSTIFICATION_EXISTS",
+    )
+
+
+def _safe_filename(name: str) -> str:
+    """Nom d'origine reduit a son nom de base (aucun chemin client conserve)."""
+    base = os.path.basename(str(name or "").replace("\\", "/")).strip()
+    return (base or "justificatif.pdf")[:255]
 
 
 def deadline_for(record: AttendanceRecord) -> datetime:
@@ -72,48 +89,56 @@ def submit(
     if len(reason) < 5:
         raise ValidationError({"reason": ["Merci de preciser le motif (5 caracteres minimum)."]})
 
-    record = (
-        AttendanceRecord.objects.select_related(
-            "attendance_session", "attendance_session__module"
-        )
-        .filter(pk=record_id)
-        .first()
-    )
-    if record is None:
-        raise NotFound("Absence introuvable.")
-    if record.student_id != getattr(student, "pk", None):
-        raise PermissionDenied("Vous ne pouvez justifier que vos propres absences.")
-    if record.status != AttendanceStatus.ABSENT:
+    if len(reason) > MAX_REASON_LENGTH:
         raise ValidationError(
-            {"detail": "Cette seance est une presence, aucun justificatif n'est attendu."}
-        )
-    if Justification.objects.filter(record=record).exists():
-        raise ValidationError(
-            {"detail": "Un justificatif a deja ete depose pour cette absence."},
-            code="JUSTIFICATION_EXISTS",
+            {"reason": [f"Le motif ne doit pas depasser {MAX_REASON_LENGTH} caracteres."]}
         )
 
-    deadline = deadline_for(record)
-    if moment > deadline:
-        raise DeadlinePassed()
+    with transaction.atomic():
+        # Verrou sur l'absence : deux depots simultanes ne peuvent pas passer
+        # tous les deux le controle d'unicite.
+        record = (
+            AttendanceRecord.objects.select_for_update(of=("self",))
+            .select_related("attendance_session", "attendance_session__module")
+            .filter(pk=record_id)
+            .first()
+        )
+        if record is None:
+            raise NotFound("Absence introuvable.")
+        if record.student_id != getattr(student, "pk", None):
+            raise PermissionDenied("Vous ne pouvez justifier que vos propres absences.")
+        if record.status != AttendanceStatus.ABSENT:
+            raise ValidationError(
+                {"detail": "Cette seance est une presence, aucun justificatif n'est attendu."}
+            )
+        if Justification.objects.filter(record=record).exists():
+            raise _already_submitted()
 
-    _validate_document(document)
+        deadline = deadline_for(record)
+        if moment > deadline:
+            raise DeadlinePassed()
 
-    justification = Justification.objects.create(
-        record=record,
-        student=student,
-        reason=reason,
-        document=document,
-        original_filename=str(getattr(document, "name", ""))[:255],
-        status=JustificationStatus.PENDING,
-        submitted_at=moment,
-        deadline_at=deadline,
-    )
-    record.absence_state = AbsenceState.PENDING
-    record.save(update_fields=["absence_state", "updated_at"])
+        _validate_document(document)
 
-    counter = recalculate(record.student_id, record.attendance_session.module_id)
-    evaluate(counter)
+        try:
+            with transaction.atomic():
+                justification = Justification.objects.create(
+                    record=record,
+                    student=student,
+                    reason=reason,
+                    document=document,
+                    original_filename=_safe_filename(getattr(document, "name", "")),
+                    status=JustificationStatus.PENDING,
+                    submitted_at=moment,
+                    deadline_at=deadline,
+                )
+        except IntegrityError as exc:
+            raise _already_submitted() from exc
+        record.absence_state = AbsenceState.PENDING
+        record.save(update_fields=["absence_state", "updated_at"])
+
+        counter = recalculate(record.student_id, record.attendance_session.module_id)
+        evaluate(counter)
 
     log(
         student,
@@ -134,6 +159,7 @@ def decide(
     request=None,
     now=None,
 ) -> Justification:
+    """Decision N1 : acceptation ou rejet motive, puis recalcul et notification."""
     normalized = str(action or "").strip().upper()
     if normalized in ("ACCEPT", "ACCEPTED", "ACCEPTER"):
         target_status = JustificationStatus.ACCEPTED
@@ -146,13 +172,29 @@ def decide(
     if target_status == JustificationStatus.REJECTED and not reason:
         raise ValidationError({"reason": ["Le motif de rejet est obligatoire."]})
 
+    with transaction.atomic():
+        return _decide_locked(
+            reviewer=reviewer,
+            justification_id=justification_id,
+            target_status=target_status,
+            reason=reason,
+            request=request,
+            now=now,
+        )
+
+
+def _decide_locked(*, reviewer, justification_id, target_status, reason, request, now):
+    # Verrou : deux membres du departement ne peuvent pas statuer en meme
+    # temps (double decision, double notification).
     justification = (
-        Justification.objects.select_related(
+        Justification.objects.select_for_update(of=("self",))
+        .select_related(
             "record",
             "record__student",
             "record__attendance_session",
             "record__attendance_session__module",
             "record__attendance_session__program__department__faculty",
+            "record__attendance_session__teacher",
             "student",
         )
         .filter(pk=justification_id)

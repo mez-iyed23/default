@@ -49,8 +49,14 @@ def _signature(secret: str, session_id: int, slot: int) -> str:
 
 
 def make_token(session, now=None) -> str:
-    """Jeton lisible par le client : `<session>.<slot>.<signature>`."""
-    return f"{session.pk}.{current_slot(now)}.{_signature(session.qr_secret, session.pk, current_slot(now))}"
+    """Jeton lisible par le client : `<session>.<slot>.<signature>`.
+
+    Le creneau est calcule une seule fois : deux appels a ``current_slot`` a
+    cheval sur une rotation produiraient un jeton dont l'etiquette et la
+    signature ne correspondent pas.
+    """
+    slot = current_slot(now)
+    return f"{session.pk}.{slot}.{_signature(session.qr_secret, session.pk, slot)}"
 
 
 def token_state(session, now=None) -> dict:

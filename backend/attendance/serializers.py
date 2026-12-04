@@ -61,8 +61,13 @@ class AttendanceSessionSerializer(serializers.ModelSerializer):
 class SessionCreateSerializer(serializers.Serializer):
     """Ouverture d'une feuille : module P1 + groupe (parcours, niveau, annee)."""
 
-    module = serializers.PrimaryKeyRelatedField(queryset=Module.objects.all())
-    program = serializers.PrimaryKeyRelatedField(queryset=Program.objects.all())
+    module = serializers.PrimaryKeyRelatedField(
+        queryset=Module.objects.select_related("teaching_unit__program")
+    )
+    #: Optionnel : par defaut, le parcours du module (seul parcours valide).
+    program = serializers.PrimaryKeyRelatedField(
+        queryset=Program.objects.select_related("department"), required=False
+    )
     academic_year = serializers.PrimaryKeyRelatedField(
         queryset=AcademicYear.objects.all(), required=False, allow_null=True
     )
@@ -80,8 +85,10 @@ class SessionCreateSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
-        program = attrs.get("program")
         module = attrs.get("module")
+        program = attrs.get("program")
+        if module is not None and program is None:
+            program = attrs["program"] = module.teaching_unit.program
         if program and module and module.teaching_unit.program_id != program.pk:
             raise serializers.ValidationError(
                 {
@@ -91,17 +98,6 @@ class SessionCreateSerializer(serializers.Serializer):
                 }
             )
         return attrs
-
-
-class RosterEntrySerializer(serializers.Serializer):
-    student_id = serializers.IntegerField()
-    matricule = serializers.CharField(allow_blank=True)
-    name = serializers.CharField(allow_blank=True)
-    status = serializers.CharField(allow_null=True)
-    method = serializers.CharField(allow_null=True)
-    record_id = serializers.IntegerField(allow_null=True)
-    absence_state = serializers.CharField(allow_null=True)
-    registered = serializers.BooleanField()
 
 
 class AttendanceRecordSerializer(serializers.ModelSerializer):
@@ -185,11 +181,6 @@ class JustificationSerializer(serializers.ModelSerializer):
 
     def get_student_name(self, obj) -> str:
         return obj.record.student_name or display_name(obj.student)
-
-
-class JustificationCreateSerializer(serializers.Serializer):
-    reason = serializers.CharField(max_length=2000)
-    document = serializers.FileField()
 
 
 class DecisionSerializer(serializers.Serializer):

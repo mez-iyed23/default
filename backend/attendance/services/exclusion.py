@@ -5,7 +5,7 @@ import uuid
 
 from academic_structure.models import Module
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
@@ -15,6 +15,15 @@ from ..notifications import notify
 from ..permissions import FACULTY_ROLES, REVIEW_ROLES, display_name, has_scoped_role
 from .audit import log
 from .pdf import build as build_pdf
+
+REFERENCE_ATTEMPTS = 3
+
+
+def _already_proposed() -> ValidationError:
+    return ValidationError(
+        {"detail": "Une proposition d'exclusion est deja en attente pour ce module."},
+        code="EXCLUSION_ALREADY_PROPOSED",
+    )
 
 
 def _next_reference() -> str:
@@ -71,30 +80,45 @@ def propose(
         raise ValidationError(
             {"detail": "Aucune absence enregistree pour cet etudiant sur ce module."}
         )
-    if ExclusionCase.objects.filter(
-        student_id=student_id, module=module, status=ExclusionStatus.PROPOSED
-    ).exists():
-        raise ValidationError(
-            {"detail": "Une proposition d'exclusion est deja en attente pour ce module."},
-            code="EXCLUSION_ALREADY_PROPOSED",
-        )
 
-    with transaction.atomic():
-        case = ExclusionCase.objects.create(
-            student_id=student_id,
-            module=module,
-            group_label=group_label[:150],
-            status=ExclusionStatus.PROPOSED,
-            reason=reason,
-            proposed_by=reviewer,
-            proposed_at=timezone.now(),
-            total_sessions=counter.total_sessions,
-            absent_count=counter.absent_count,
-            justified_count=counter.justified_count,
-            unjustified_count=counter.unjustified_count,
-            attendance_rate=counter.attendance_rate,
-            reference=_next_reference(),
-            verification_token=uuid.uuid4().hex,
+    def pending_exists() -> bool:
+        return ExclusionCase.objects.filter(
+            student_id=student_id, module=module, status=ExclusionStatus.PROPOSED
+        ).exists()
+
+    if pending_exists():
+        raise _already_proposed()
+
+    case = None
+    for _attempt in range(REFERENCE_ATTEMPTS):
+        try:
+            # Point de sauvegarde : la contrainte d'unicite (proposition en
+            # attente, reference) est la garantie finale en cas de concurrence.
+            with transaction.atomic():
+                case = ExclusionCase.objects.create(
+                    student_id=student_id,
+                    module=module,
+                    group_label=(group_label or "")[:150],
+                    status=ExclusionStatus.PROPOSED,
+                    reason=reason,
+                    proposed_by=reviewer,
+                    proposed_at=timezone.now(),
+                    total_sessions=counter.total_sessions,
+                    absent_count=counter.absent_count,
+                    justified_count=counter.justified_count,
+                    unjustified_count=counter.unjustified_count,
+                    attendance_rate=counter.attendance_rate,
+                    reference=_next_reference(),
+                    verification_token=uuid.uuid4().hex,
+                )
+            break
+        except IntegrityError:
+            if pending_exists():
+                raise _already_proposed()
+            # Reference deja attribuee par une proposition concurrente : on retente.
+    if case is None:
+        raise ValidationError(
+            {"detail": "Impossible d'attribuer une reference, merci de reessayer."}
         )
 
     log(
@@ -129,9 +153,27 @@ def decide(
     if target_status == ExclusionStatus.REJECTED and not reason:
         raise ValidationError({"reason": ["Le motif de rejet est obligatoire."]})
 
+    with transaction.atomic():
+        return _decide_locked(
+            reviewer=reviewer,
+            case_id=case_id,
+            target_status=target_status,
+            reason=reason,
+            request=request,
+            now=now,
+        )
+
+
+def _decide_locked(*, reviewer, case_id, target_status, reason, request, now):
+    # Verrou : une seule decision N2 par dossier, meme en cas de double clic
+    # ou de deux decideurs simultanes.
     case = (
-        ExclusionCase.objects.select_related(
-            "student", "module", "module__teaching_unit__program__department__faculty"
+        ExclusionCase.objects.select_for_update(of=("self",))
+        .select_related(
+            "student",
+            "proposed_by",
+            "module",
+            "module__teaching_unit__program__department__faculty",
         )
         .filter(pk=case_id)
         .first()

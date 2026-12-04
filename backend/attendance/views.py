@@ -13,6 +13,7 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -46,7 +47,6 @@ from .serializers import (
     DecisionSerializer,
     ExclusionCaseSerializer,
     ExclusionCreateSerializer,
-    JustificationCreateSerializer,
     JustificationSerializer,
     MarkSerializer,
     ProgresSyncSerializer,
@@ -71,21 +71,46 @@ def _get_session(pk: int) -> AttendanceSession:
 def _get_justification(pk: int) -> Justification:
     return get_object_or_404(
         Justification.objects.select_related(
-            "record",
             "record__attendance_session__module",
+            "record__attendance_session__program",
             "student",
         ),
         pk=pk,
     )
 
 
-def _parse_date(value: str | None):
+def _parse_date(value: str | None, name: str = "date"):
+    """Date ISO optionnelle ; une valeur invalide est une erreur 400 explicite."""
     if not value:
         return None
     try:
         return date.fromisoformat(str(value))
     except ValueError:
-        return None
+        raise ValidationError({name: ["Date invalide (format attendu : AAAA-MM-JJ)."]})
+
+
+MAX_DB_INT = 2**63 - 1
+
+
+def _int_param(params, *names: str) -> int | None:
+    """Premier parametre entier present parmi ``names`` (400 si non numerique).
+
+    Auparavant ``?module_id=abc`` remontait jusqu'a l'ORM et produisait une
+    erreur 500.
+    """
+    for name in names:
+        raw = params.get(name)
+        if raw in (None, ""):
+            continue
+        try:
+            value = int(str(raw).strip())
+        except (TypeError, ValueError):
+            raise ValidationError({name: ["Identifiant numerique attendu."]})
+        # Borne bigint : au-dela, PostgreSQL leverait une DataError (500).
+        if value < 0 or value > MAX_DB_INT:
+            raise ValidationError({name: ["Identifiant numerique attendu."]})
+        return value
+    return None
 
 
 def _forbidden(message: str) -> Response:
@@ -111,20 +136,22 @@ class SessionListCreateView(APIView):
             return _forbidden("Acces reserve aux enseignants et au pilotage.")
 
         params = request.query_params
-        if params.get("module_id"):
-            queryset = queryset.filter(module_id=params["module_id"])
-        if params.get("program_id") or params.get("group_id"):
-            queryset = queryset.filter(
-                program_id=params.get("program_id") or params.get("group_id")
-            )
-        if params.get("level"):
-            queryset = queryset.filter(level=params["level"])
-        if params.get("academic_year"):
-            queryset = queryset.filter(academic_year_id=params["academic_year"])
+        module_id = _int_param(params, "module_id")
+        program_id = _int_param(params, "program_id", "group_id")
+        level = _int_param(params, "level")
+        academic_year_id = _int_param(params, "academic_year")
+        if module_id is not None:
+            queryset = queryset.filter(module_id=module_id)
+        if program_id is not None:
+            queryset = queryset.filter(program_id=program_id)
+        if level is not None:
+            queryset = queryset.filter(level=level)
+        if academic_year_id is not None:
+            queryset = queryset.filter(academic_year_id=academic_year_id)
         if params.get("status"):
             queryset = queryset.filter(status=str(params["status"]).upper())
-        date_from = _parse_date(params.get("date_from"))
-        date_to = _parse_date(params.get("date_to"))
+        date_from = _parse_date(params.get("date_from"), "date_from")
+        date_to = _parse_date(params.get("date_to"), "date_to")
         if date_from:
             queryset = queryset.filter(session_date__gte=date_from)
         if date_to:
@@ -282,7 +309,11 @@ class MyAbsencesView(APIView):
             AttendanceRecord.objects.filter(
                 student=request.user, status=AttendanceStatus.ABSENT
             )
-            .select_related("attendance_session", "attendance_session__module", "justification")
+            .select_related(
+                "attendance_session__module",
+                "attendance_session__program",
+                "justification",
+            )
             .order_by("-attendance_session__session_date")
         )
         now = timezone.now()
@@ -336,9 +367,8 @@ class JustificationListView(APIView):
 
     def get(self, request):
         queryset = Justification.objects.select_related(
-            "record",
-            "record__attendance_session",
             "record__attendance_session__module",
+            "record__attendance_session__program",
             "student",
         )
         if has_role(request.user, Role.STUDENT):
@@ -357,18 +387,14 @@ class JustificationListView(APIView):
             return _forbidden("Acces refuse.")
 
         params = request.query_params
+        module_id = _int_param(params, "module_id")
+        program_id = _int_param(params, "group_id", "program_id")
         if params.get("status"):
             queryset = queryset.filter(status=str(params["status"]).upper())
-        if params.get("module_id"):
-            queryset = queryset.filter(
-                record__attendance_session__module_id=params["module_id"]
-            )
-        if params.get("group_id") or params.get("program_id"):
-            queryset = queryset.filter(
-                record__attendance_session__program_id=(
-                    params.get("group_id") or params.get("program_id")
-                )
-            )
+        if module_id is not None:
+            queryset = queryset.filter(record__attendance_session__module_id=module_id)
+        if program_id is not None:
+            queryset = queryset.filter(record__attendance_session__program_id=program_id)
         return Response(JustificationSerializer(queryset[:300], many=True).data)
 
 
@@ -407,8 +433,17 @@ class JustificationDocumentView(APIView):
             return _forbidden("Acces refuse.")
         if not justification.document:
             return Response({"detail": "Aucun document."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            handle = justification.document.open("rb")
+        except FileNotFoundError:
+            # Fichier absent du stockage prive : 404 explicite plutot qu'une 500.
+            return Response(
+                {"detail": "Le document est introuvable sur le serveur."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return FileResponse(
-            justification.document.open("rb"),
+            handle,
+            as_attachment=True,
             content_type="application/pdf",
             filename=justification.original_filename or "justificatif.pdf",
         )
@@ -435,10 +470,12 @@ class AbsenceCounterListView(APIView):
             return _forbidden("Acces refuse.")
 
         params = request.query_params
-        if params.get("module_id"):
-            queryset = queryset.filter(module_id=params["module_id"])
-        if params.get("student_id"):
-            queryset = queryset.filter(student_id=params["student_id"])
+        module_id = _int_param(params, "module_id")
+        student_id = _int_param(params, "student_id")
+        if module_id is not None:
+            queryset = queryset.filter(module_id=module_id)
+        if student_id is not None:
+            queryset = queryset.filter(student_id=student_id)
         return Response(AbsenceCounterSerializer(queryset[:300], many=True).data)
 
 
@@ -462,8 +499,9 @@ class AlertListView(APIView):
         else:
             return _forbidden("Acces refuse.")
 
-        if request.query_params.get("module_id"):
-            queryset = queryset.filter(module_id=request.query_params["module_id"])
+        module_id = _int_param(request.query_params, "module_id")
+        if module_id is not None:
+            queryset = queryset.filter(module_id=module_id)
         return Response(AttendanceAlertSerializer(queryset[:300], many=True).data)
 
 
@@ -476,13 +514,13 @@ class ReportView(APIView):
         params = request.query_params
         report = reports_service.build_report(
             user=request.user,
-            student_id=params.get("student_id") or None,
-            group_id=params.get("group_id") or params.get("program_id") or None,
-            module_id=params.get("module_id") or None,
-            timetable_session_id=params.get("timetable_session_id") or None,
-            attendance_session_id=params.get("attendance_session_id") or None,
-            date_from=_parse_date(params.get("date_from")),
-            date_to=_parse_date(params.get("date_to")),
+            student_id=_int_param(params, "student_id"),
+            group_id=_int_param(params, "group_id", "program_id"),
+            module_id=_int_param(params, "module_id"),
+            timetable_session_id=_int_param(params, "timetable_session_id"),
+            attendance_session_id=_int_param(params, "attendance_session_id"),
+            date_from=_parse_date(params.get("date_from"), "date_from"),
+            date_to=_parse_date(params.get("date_to"), "date_to"),
         )
         export = (params.get("export") or "").lower()
         if export == "csv":
@@ -615,13 +653,15 @@ class ProgresStatusView(APIView):
     def get(self, request):
         if not has_role(request.user, Role.N1, Role.N2, Role.N3):
             return _forbidden("Acces refuse.")
-        summary = progres_service.status_summary()
-        summary["items"] = ProgresSyncSerializer(
-            ProgresSync.objects.select_related(
-                "record", "record__attendance_session"
-            )[:100],
-            many=True,
-        ).data
+        # Un N1/N2 ne voit que les synchronisations des parcours de sa portee.
+        queryset = ProgresSync.objects.select_related("record__attendance_session")
+        program_ids = scope_program_ids(request.user)
+        if program_ids is not None:
+            queryset = queryset.filter(
+                record__attendance_session__program_id__in=program_ids
+            )
+        summary = progres_service.status_summary(queryset)
+        summary["items"] = ProgresSyncSerializer(queryset[:100], many=True).data
         return Response(summary)
 
 

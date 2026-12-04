@@ -441,6 +441,15 @@ class ExclusionCase(models.Model):
         verbose_name = "dossier d'exclusion"
         verbose_name_plural = "dossiers d'exclusion"
         ordering = ("-created_at",)
+        constraints = [
+            # Une seule proposition en attente par (etudiant, module), garantie
+            # par la base meme en cas de propositions simultanees.
+            models.UniqueConstraint(
+                fields=["student", "module"],
+                condition=models.Q(status=ExclusionStatus.PROPOSED),
+                name="uniq_pending_exclusion_per_student_module",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.reference} ({self.status})"
