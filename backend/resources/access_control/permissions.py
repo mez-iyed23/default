@@ -20,6 +20,9 @@ MESSAGE_STATISTIQUES_RESERVEES = (
 MESSAGE_EPINGLAGE_RESERVE = (
     "Accès refusé : seul un enseignant (A2) peut épingler une ressource."
 )
+MESSAGE_SUPPRESSION_RESERVEE = (
+    "Accès refusé : seul l'enseignant ayant déposé la ressource peut la supprimer."
+)
 MESSAGE_RESSOURCE_NON_DISPONIBLE = "Cette ressource n'est pas encore disponible."
 
 
@@ -107,6 +110,16 @@ def verifier_epinglage(user):
     """Épinglage strictement réservé aux enseignants (A2) et au staff."""
     if not est_enseignant_ou_staff(user):
         raise PermissionDenied(MESSAGE_EPINGLAGE_RESERVE)
+
+
+def verifier_suppression_ressource(user, resource):
+    """Suppression réservée au déposant (A2) et aux comptes staff/superuser."""
+    if not user or not user.is_authenticated:
+        raise PermissionDenied(MESSAGE_SUPPRESSION_RESERVEE)
+    if user.is_staff or user.is_superuser:
+        return
+    if resource.uploaded_by_id != user.pk:
+        raise PermissionDenied(MESSAGE_SUPPRESSION_RESERVEE)
 
 
 def verifier_statistiques_module(user, module=None):

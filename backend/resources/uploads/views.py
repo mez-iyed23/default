@@ -16,6 +16,7 @@ from access_control.permissions import (
     verifier_depot_module,
     verifier_epinglage,
     verifier_publication,
+    verifier_suppression_ressource,
 )
 from organization.models import Module
 from versioning.services import creer_version
@@ -165,6 +166,8 @@ class ResourceEpinglageView(APIView):
 
 
 class ResourceDetailView(APIView):
+    """Détail, suppression : suppression réservée au déposant (A2) et au staff."""
+
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
@@ -178,3 +181,9 @@ class ResourceDetailView(APIView):
                 resource, context=contexte_ressource(request, [resource])
             ).data
         )
+
+    def delete(self, request, pk):
+        resource = get_object_or_404(Resource, pk=pk)
+        verifier_suppression_ressource(request.user, resource)  # 403 sinon
+        resource.delete()  # versions et consultations suivent (CASCADE)
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -523,3 +523,94 @@ class PublicationPlanifieeTests(APITestCase):
         self.client.force_authenticate(self.etudiant)
         liste = self.client.get("/api/resources/", {"module": self.module.pk})
         self.assertEqual([item["id"] for item in liste.data], [depot.data["id"]])
+
+
+@override_settings(MEDIA_ROOT=MEDIA_TEST)
+class SuppressionRessourceTests(APITestCase):
+    """Suppression : déposant (A2) ou staff uniquement, 403 pour les autres."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.enseignant = User.objects.create_user("prof", password="motdepasse")
+        UserRole.objects.create(user=cls.enseignant, role=Role.ENSEIGNANT)
+
+        cls.autre_enseignant = User.objects.create_user("prof2", password="motdepasse")
+        UserRole.objects.create(user=cls.autre_enseignant, role=Role.ENSEIGNANT)
+
+        cls.staff = User.objects.create_user(
+            "admin", password="motdepasse", is_staff=True
+        )
+
+        cls.etudiant = User.objects.create_user("lina", password="motdepasse")
+        UserRole.objects.create(user=cls.etudiant, role=Role.ETUDIANT)
+
+        specialite = Specialite.objects.create(code="GL", nom="Génie logiciel")
+        niveau = Niveau.objects.create(specialite=specialite, code="L3", nom="Licence 3")
+        cls.module = Module.objects.create(
+            niveau=niveau, code="GL301", nom="Architecture logicielle"
+        )
+        cls.categorie = ResourceCategory.objects.get(code=ResourceCategory.Code.COURS)
+
+        groupe = ModuleGroup.objects.create(module=cls.module, nom="Groupe 1")
+        Enrollment.objects.create(etudiant=cls.etudiant, groupe=groupe)
+
+    def setUp(self):
+        self.client.force_authenticate(self.enseignant)
+
+    def _deposer(self, titre="Chapitre 1"):
+        return self.client.post(
+            "/api/resources/upload/",
+            {
+                "titre": titre,
+                "module": self.module.pk,
+                "categorie": self.categorie.pk,
+                "fichier": fichier("cours.pdf"),
+            },
+            format="multipart",
+        )
+
+    def _url(self, resource_id):
+        return f"/api/resources/{resource_id}/"
+
+    def test_enseignant_proprietaire_supprime_sa_ressource(self):
+        resource_id = self._deposer().data["id"]
+
+        reponse = self.client.delete(self._url(resource_id))
+        self.assertEqual(reponse.status_code, 204, getattr(reponse, "data", None))
+        self.assertFalse(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_staff_peut_supprimer_une_ressource(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.staff)
+
+        reponse = self.client.delete(self._url(resource_id))
+        self.assertEqual(reponse.status_code, 204, getattr(reponse, "data", None))
+        self.assertFalse(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_etudiant_inscrit_ne_peut_pas_supprimer(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.etudiant)
+
+        reponse = self.client.delete(self._url(resource_id))
+        self.assertEqual(reponse.status_code, 403)
+        self.assertTrue(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_enseignant_non_proprietaire_ne_peut_pas_supprimer(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(self.autre_enseignant)
+
+        reponse = self.client.delete(self._url(resource_id))
+        self.assertEqual(reponse.status_code, 403)
+        self.assertTrue(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_visiteur_anonyme_refuse(self):
+        resource_id = self._deposer().data["id"]
+        self.client.force_authenticate(None)
+
+        reponse = self.client.delete(self._url(resource_id))
+        self.assertIn(reponse.status_code, (401, 403))
+        self.assertTrue(Resource.objects.filter(pk=resource_id).exists())
+
+    def test_ressource_inexistante_retourne_404(self):
+        reponse = self.client.delete(self._url(9999))
+        self.assertEqual(reponse.status_code, 404)
