@@ -83,7 +83,7 @@ export default function App() {
             <Route
               path="attendance/reports"
               element={
-                <RoleGuard roles={["A1", "A2", "N1", "N2", "N3"]}>
+                <RoleGuard roles={["A2", "N1", "N2", "N3"]}>
                   <AttendanceReportsPage />
                 </RoleGuard>
               }

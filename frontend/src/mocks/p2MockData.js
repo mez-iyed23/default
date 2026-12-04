@@ -1046,25 +1046,35 @@ let etatM2 = {
   justificatifs: [
     {
       id: 1,
+      student_id: 21,
       student_name: "Sami Bouzid",
       matricule: "ETU-2026-021",
+      module_id: 1,
       module_label: "GL301 — Architecture logicielle",
+      group_label: "GL L3 — Groupe 1",
       session_date: jourDans(-7),
       reason: "Certificat médical — grippe saisonnière (CHU Mustapha Pacha)",
       status: "PENDING",
       original_filename: "certificat-medical-etu021.pdf",
       rejection_reason: "",
+      decided_by_name: "",
+      decided_at: null,
     },
     {
       id: 2,
+      student_id: 15,
       student_name: "Karim Bensalem",
       matricule: "ETU-2026-015",
+      module_id: 1,
       module_label: "GL301 — Architecture logicielle",
+      group_label: "GL L3 — Groupe 1",
       session_date: jourDans(-3),
       reason: "Retard transport universitaire (attestation de ligne)",
       status: "PENDING",
       original_filename: "attestation-transport-etu015.pdf",
       rejection_reason: "",
+      decided_by_name: "",
+      decided_at: null,
     },
   ],
   compteurs: [
@@ -1102,10 +1112,39 @@ let etatM2 = {
   alertes: [
     {
       id: 1,
+      student_id: 15,
+      student_name: "Karim Bensalem",
+      matricule: "ETU-2026-015",
       module: 1,
+      module_id: 1,
+      module_code: "GL301",
+      module_label: "GL301 — Architecture logicielle",
+      audience: "DEPARTMENT",
+      level: "UNJUSTIFIED_ALERT",
+      message: "3 absence(s) non justifiée(s) sur 10 séance(s) pour GL301 (seuil 3/3).",
+      review_status: "PENDING",
+      reviewed_by_name: "",
+      reviewed_at: null,
+      review_reason: "",
+      created_at: ilYA(8),
+    },
+    {
+      id: 2,
+      student_id: 14,
+      student_name: "Lina Haddad",
+      matricule: "ETU-2026-014",
+      module: 1,
+      module_id: 1,
+      module_code: "GL301",
+      module_label: "GL301 — Architecture logicielle",
       audience: "STUDENT",
-      level: "WARNING",
-      message: "Vous approchez du seuil d'absences non justifiées en GL301.",
+      level: "UNJUSTIFIED_WARNING",
+      message: "2 absence(s) non justifiée(s) sur 10 séance(s) pour GL301 (seuil 2/3).",
+      review_status: "PENDING",
+      reviewed_by_name: "",
+      reviewed_at: null,
+      review_reason: "",
+      created_at: ilYA(14),
     },
   ],
   exclusions: [
@@ -1143,6 +1182,16 @@ function genererSvgQrDemo(texte) {
     <text x="60" y="116" text-anchor="middle" font-size="6" fill="#64748b">${texte.slice(0, 20)}</text>
   </svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function roleActifLocal() {
+  try {
+    const role = window.localStorage.getItem("p4.activeRole");
+    if (role) return String(role).trim().toUpperCase();
+  } catch {
+    /* ignore */
+  }
+  return "N1";
 }
 
 export const m2MockService = {
@@ -1284,11 +1333,50 @@ export const m2MockService = {
       .map((j) => ({ ...j }));
   },
   deciderJustificatif(id, action, reason = "") {
+    const role = roleActifLocal();
+    if (role !== "N1") {
+      throw new ApiError("Seul le chef de département (N1) peut instruire ce justificatif.", {
+        status: 403,
+      });
+    }
+    const normalise = String(action || "").trim().toUpperCase();
+    const estRejet = normalise === "REJECT" || normalise === "REJECTED" || normalise === "REJETER";
+    if (estRejet && !String(reason || "").trim()) {
+      throw new ApiError("Le motif de rejet est obligatoire.", { status: 400 });
+    }
     const item = etatM2.justificatifs.find((j) => j.id === Number(id));
     if (!item) throw new ApiError("Justificatif introuvable.", { status: 404 });
-    item.status = action === "ACCEPT" ? "ACCEPTED" : "REJECTED";
-    item.rejection_reason = action === "REJECT" ? reason : "";
+    item.status = estRejet ? "REJECTED" : "ACCEPTED";
+    item.rejection_reason = estRejet ? String(reason).trim() : "";
+    item.decided_by_name = "Amina Trabelsi";
+    item.decided_at = new Date().toISOString();
     return { ...item };
+  },
+  deciderAlerte(id, action, reason = "") {
+    const role = roleActifLocal();
+    if (role !== "N1") {
+      throw new ApiError("Seul le chef de département (N1) peut statuer sur cette alerte.", {
+        status: 403,
+      });
+    }
+    const normalise = String(action || "").trim().toUpperCase();
+    const estRejet = normalise === "REJECT" || normalise === "REJECTED" || normalise === "REJETER";
+    if (estRejet && !String(reason || "").trim()) {
+      throw new ApiError("Le motif de rejet est obligatoire.", { status: 400 });
+    }
+    const alerte = etatM2.alertes.find((a) => a.id === Number(id));
+    if (!alerte) throw new ApiError("Alerte introuvable.", { status: 404 });
+    alerte.review_status = estRejet ? "REJECTED" : "APPROVED";
+    alerte.review_reason = String(reason || "").trim();
+    alerte.reviewed_by_name = "Amina Trabelsi";
+    alerte.reviewed_at = new Date().toISOString();
+    return { ...alerte };
+  },
+  deciderRapport({ item_type, item_id, action, reason = "" }) {
+    if (item_type === "justification") {
+      return this.deciderJustificatif(item_id, action, reason);
+    }
+    return this.deciderAlerte(item_id, action, reason);
   },
   mesCompteurs() {
     return etatM2.compteurs.map((c) => ({ ...c }));
@@ -1296,17 +1384,98 @@ export const m2MockService = {
   mesAlertes() {
     return etatM2.alertes.map((a) => ({ ...a }));
   },
-  rapport() {
+  rapport(params = {}) {
+    const role = roleActifLocal();
+    if (!["A2", "N1", "N2", "N3"].includes(role)) {
+      throw new ApiError("Accès refusé : vous n'avez pas accès aux rapports de présence.", {
+        status: 403,
+      });
+    }
+
+    const modulesAutorises =
+      role === "A2"
+        ? [
+            { id: 1, code: "GL301", name: "Architecture logicielle", program_id: 1 },
+            { id: 2, code: "GL302", name: "Bases de données avancées", program_id: 1 },
+          ]
+        : etatP2.modules.map((m) => ({
+            id: m.id,
+            code: m.code,
+            name: m.nom,
+            program_id: 1,
+          }));
+
+    const groupesAutorises = [
+      { id: 1, code: "GL", name: "Licence Génie logiciel", department: "Génie logiciel" },
+    ];
+
+    if (
+      params.module_id &&
+      !modulesAutorises.some((m) => m.id === Number(params.module_id))
+    ) {
+      throw new ApiError(
+        "Accès refusé : vous ne pouvez consulter que les rapports de vos propres modules.",
+        { status: 403 },
+      );
+    }
+    if (
+      params.group_id &&
+      !groupesAutorises.some((g) => g.id === Number(params.group_id))
+    ) {
+      throw new ApiError(
+        "Accès refusé : vous ne pouvez consulter que les rapports de vos propres groupes.",
+        { status: 403 },
+      );
+    }
+
+    const etudiantsBase = [
+      { student_id: 14, matricule: "ETU-2026-014", name: "Lina Haddad", module_id: 1, group_id: 1, total_sessions: 10, present: 8, absent: 2, justified: 1, unjustified: 1, pending: 0, attendance_rate: "80.00" },
+      { student_id: 15, matricule: "ETU-2026-015", name: "Karim Bensalem", module_id: 1, group_id: 1, total_sessions: 10, present: 7, absent: 3, justified: 0, unjustified: 2, pending: 1, attendance_rate: "70.00" },
+      { student_id: 21, matricule: "ETU-2026-021", name: "Sami Bouzid", module_id: 1, group_id: 1, total_sessions: 10, present: 9, absent: 1, justified: 0, unjustified: 0, pending: 1, attendance_rate: "90.00" },
+      { student_id: 33, matricule: "ETU-2026-033", name: "Nora Kaci", module_id: 2, group_id: 1, total_sessions: 10, present: 9, absent: 1, justified: 1, unjustified: 0, pending: 0, attendance_rate: "90.00" },
+      { student_id: 47, matricule: "ETU-2026-047", name: "Yanis Amrani", module_id: 2, group_id: 1, total_sessions: 10, present: 8, absent: 2, justified: 1, unjustified: 1, pending: 0, attendance_rate: "80.00" },
+    ];
+
+    const students = etudiantsBase.filter((row) => {
+      if (params.module_id && row.module_id !== Number(params.module_id)) return false;
+      if (params.group_id && row.group_id !== Number(params.group_id)) return false;
+      return true;
+    });
+
+    const totalSessions = students.reduce((s, r) => s + r.total_sessions, 0);
+    const totalPresent = students.reduce((s, r) => s + r.present, 0);
+    const totalAbsent = students.reduce((s, r) => s + r.absent, 0);
+    const rate = totalSessions ? ((totalPresent * 100) / totalSessions).toFixed(2) : "0.00";
+
+    const allowedIds = new Set(modulesAutorises.map((m) => m.id));
+    const alerts = etatM2.alertes
+      .filter((a) => allowedIds.has(a.module_id ?? a.module))
+      .filter((a) => !params.module_id || (a.module_id ?? a.module) === Number(params.module_id))
+      .map((a) => ({ ...a }));
+
+    const justifications = etatM2.justificatifs
+      .filter((j) => allowedIds.has(j.module_id ?? 1))
+      .filter((j) => !params.module_id || (j.module_id ?? 1) === Number(params.module_id))
+      .map((j) => ({ ...j }));
+
     return {
-      totals: { sessions: 10, present: 41, absent: 9, attendance_rate: "82.00" },
-      students: [
-        { student_id: 14, matricule: "ETU-2026-014", name: "Lina Haddad", total_sessions: 10, present: 8, absent: 2, justified: 1, unjustified: 1, pending: 0, attendance_rate: "80.00" },
-        { student_id: 15, matricule: "ETU-2026-015", name: "Karim Bensalem", total_sessions: 10, present: 7, absent: 3, justified: 0, unjustified: 2, pending: 1, attendance_rate: "70.00" },
-        { student_id: 21, matricule: "ETU-2026-021", name: "Sami Bouzid", total_sessions: 10, present: 9, absent: 1, justified: 0, unjustified: 0, pending: 1, attendance_rate: "90.00" },
-        { student_id: 33, matricule: "ETU-2026-033", name: "Nora Kaci", total_sessions: 10, present: 9, absent: 1, justified: 1, unjustified: 0, pending: 0, attendance_rate: "90.00" },
-        { student_id: 47, matricule: "ETU-2026-047", name: "Yanis Amrani", total_sessions: 10, present: 8, absent: 2, justified: 1, unjustified: 1, pending: 0, attendance_rate: "80.00" },
-      ],
-      alerts: etatM2.alertes.map((a) => ({ ...a })),
+      permissions: {
+        can_decide: role === "N1",
+        read_only: role !== "N1",
+      },
+      available_modules: modulesAutorises,
+      available_groups: groupesAutorises,
+      totals: {
+        students: students.length,
+        sessions: totalSessions,
+        present: totalPresent,
+        absent: totalAbsent,
+        attendance_rate: rate,
+      },
+      students,
+      alerts,
+      justifications,
+      decisions: etatM2.exclusions.map((e) => ({ ...e })),
     };
   },
   listerExclusions() {

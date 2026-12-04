@@ -25,6 +25,7 @@ from .constants import (
     ABSENCE_STATE_CHOICES,
     ALERT_AUDIENCE_CHOICES,
     ALERT_LEVEL_CHOICES,
+    ALERT_REVIEW_STATUS_CHOICES,
     ATTENDANCE_METHOD_CHOICES,
     ATTENDANCE_STATUS_CHOICES,
     EXCLUSION_STATUS_CHOICES,
@@ -32,6 +33,7 @@ from .constants import (
     PROGRES_SYNC_STATUS_CHOICES,
     SESSION_STATUS_CHOICES,
     AbsenceState,
+    AlertReviewStatus,
     AttendanceMethod,
     AttendanceStatus,
     ExclusionStatus,
@@ -375,6 +377,22 @@ class AttendanceAlert(models.Model):
     message = models.TextField(blank=True, default="")
     notification_reference = models.CharField(max_length=100, blank=True, default="")
     delivered = models.BooleanField(default=False)
+    review_status = models.CharField(
+        "statut de revue",
+        max_length=12,
+        choices=ALERT_REVIEW_STATUS_CHOICES,
+        default=AlertReviewStatus.PENDING,
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attendance_alerts_reviewed",
+        verbose_name="revu par",
+    )
+    reviewed_at = models.DateTimeField("revu le", null=True, blank=True)
+    review_reason = models.TextField("motif de decision", blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

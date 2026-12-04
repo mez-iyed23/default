@@ -15,10 +15,12 @@ from .constants import Role
 
 #: Roles autorises a piloter les donnees de presence d'un module.
 STAFF_ROLES = (Role.N1, Role.N2, Role.N3)
-#: Roles autorises a instruire un justificatif (departement).
-REVIEW_ROLES = (Role.N1, Role.N3)
+#: Roles autorises a instruire un justificatif ou une alerte de rapport (departement N1 uniquement).
+REVIEW_ROLES = (Role.N1,)
 #: Roles autorises a decider d'une exclusion (faculte).
 FACULTY_ROLES = (Role.N2, Role.N3)
+#: Roles autorises a consulter les rapports de presence (A1 et A3 strictement exclus).
+REPORT_ROLES = (Role.TEACHER, Role.N1, Role.N2, Role.N3)
 
 
 def role_codes(user: Any) -> set[str]:
@@ -131,6 +133,33 @@ def scope_module_ids(user: Any) -> set[int] | None:
     )
 
 
+def teacher_allowed_scope(user: Any) -> tuple[set[int], set[int]]:
+    """Retourne (module_ids, program_ids) accessibles a un enseignant (A2)."""
+    from academic_structure.models import Module
+    from .models import AttendanceSession
+
+    assigned_modules = set(
+        TeachingAssignment.objects.filter(teacher=user).values_list("module_id", flat=True)
+    )
+    session_qs = AttendanceSession.objects.filter(teacher=user)
+    session_modules = set(session_qs.values_list("module_id", flat=True))
+    module_ids = assigned_modules | session_modules
+
+    program_ids = set(
+        Module.objects.filter(pk__in=module_ids).values_list("teaching_unit__program_id", flat=True)
+    ) | set(session_qs.values_list("program_id", flat=True))
+    return module_ids, program_ids
+
+
+def can_read_reports(user: Any) -> bool:
+    """Vrai si l'utilisateur peut consulter les rapports de presence (A2/N1/N2/N3)."""
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if getattr(user, "is_superuser", False):
+        return True
+    return has_role(user, *REPORT_ROLES)
+
+
 def is_teacher(user: Any) -> bool:
     return has_role(user, Role.TEACHER)
 
@@ -181,6 +210,11 @@ class IsFaculty(RoleRequired):
 
 class IsStaffRole(RoleRequired):
     required_roles = (Role.TEACHER, *STAFF_ROLES)
+
+
+class IsReportReader(RoleRequired):
+    required_roles = REPORT_ROLES
+    message = "Acces refuse : vous n'avez pas acces aux rapports de presence."
 
 
 def display_name(user: Any) -> str:

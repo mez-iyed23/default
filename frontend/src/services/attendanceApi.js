@@ -206,6 +206,30 @@ export function rapportPresences(params = {}) {
   );
 }
 
+export function deciderAlerte(alertId, action, reason = "") {
+  return avecRepliM2(
+    () =>
+      api.post(`/presences/alerts/${alertId}/decision/`, {
+        action,
+        reason,
+      }),
+    () => m2MockService.deciderAlerte(alertId, action, reason),
+  );
+}
+
+export function deciderRapportItem({ item_type, item_id, action, reason = "" }) {
+  return avecRepliM2(
+    () =>
+      api.post("/presences/reports/decision/", {
+        item_type,
+        item_id,
+        action,
+        reason,
+      }),
+    () => m2MockService.deciderRapport({ item_type, item_id, action, reason }),
+  );
+}
+
 export function telechargerRapportPresences(params = {}, format = "pdf") {
   if (sourceActuelle === "demo" || MODE_DEMO_HORS_LIGNE) {
     const contenu = JSON.stringify(m2MockService.rapport(params), null, 2);

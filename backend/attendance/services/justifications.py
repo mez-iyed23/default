@@ -161,12 +161,12 @@ def decide(
 ) -> Justification:
     """Decision N1 : acceptation ou rejet motive, puis recalcul et notification."""
     normalized = str(action or "").strip().upper()
-    if normalized in ("ACCEPT", "ACCEPTED", "ACCEPTER"):
+    if normalized in ("ACCEPT", "ACCEPTED", "ACCEPTER", "APPROVE", "APPROVED", "APPROUVER"):
         target_status = JustificationStatus.ACCEPTED
     elif normalized in ("REJECT", "REJECTED", "REJETER"):
         target_status = JustificationStatus.REJECTED
     else:
-        raise ValidationError({"action": ["Valeur attendue : ACCEPT ou REJECT."]})
+        raise ValidationError({"action": ["Valeur attendue : ACCEPT/APPROVE ou REJECT."]})
 
     reason = (reason or "").strip()
     if target_status == JustificationStatus.REJECTED and not reason:

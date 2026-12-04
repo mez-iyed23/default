@@ -100,11 +100,9 @@ class ReportTests(BaseAttendanceTest):
         )
         self.assertEqual(empty.data["totals"]["students"], 0)
 
-    def test_student_only_sees_own_attendance(self):
+    def test_student_is_forbidden_from_reports(self):
         response = self.report(user=self.student1)
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data["students"]), 1)
-        self.assertEqual(response.data["students"][0]["matricule"], "MAT001")
+        self.assertEqual(response.status_code, 403)
 
     def test_teacher_only_sees_own_sessions(self):
         response = self.report(user=self.other_teacher)
@@ -143,5 +141,4 @@ class ReportTests(BaseAttendanceTest):
         nobody = User.objects.create_user(matricule="NOROLE", password="x")
         self.client.force_authenticate(nobody)
         response = self.client.get(f"{API}/reports/")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["students"], [])
+        self.assertEqual(response.status_code, 403)

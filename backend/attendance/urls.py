@@ -26,8 +26,10 @@ urlpatterns = [
     # M4 / M5 - compteurs et alertes
     path("counters/", views.AbsenceCounterListView.as_view(), name="counter-list"),
     path("alerts/", views.AlertListView.as_view(), name="alert-list"),
+    path("alerts/<int:pk>/decision/", views.AlertDecisionView.as_view(), name="alert-decision"),
     # B1 - rapports
     path("reports/", views.ReportView.as_view(), name="report"),
+    path("reports/decision/", views.ReportDecisionView.as_view(), name="report-decision"),
     # B2 - exclusion d'examen
     path("exclusions/", views.ExclusionListCreateView.as_view(), name="exclusion-list"),
     path("exclusions/<int:pk>/decision/", views.ExclusionDecisionView.as_view(), name="exclusion-decision"),

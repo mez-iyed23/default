@@ -94,7 +94,7 @@ export const NAV_SECTIONS = [
         to: "/attendance/reports",
         label: "Rapports d'assiduité",
         icon: BarChart3,
-        roles: ["A1", "A2", "N1", "N2", "N3"],
+        roles: ["A2", "N1", "N2", "N3"],
         description: "Export CSV/PDF et suivi PROGRES",
       },
       {

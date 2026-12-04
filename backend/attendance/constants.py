@@ -104,6 +104,19 @@ ALERT_AUDIENCE_CHOICES = [
 ]
 
 
+class AlertReviewStatus:
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+
+
+ALERT_REVIEW_STATUS_CHOICES = [
+    (AlertReviewStatus.PENDING, "En attente"),
+    (AlertReviewStatus.APPROVED, "Approuvee"),
+    (AlertReviewStatus.REJECTED, "Rejetee"),
+]
+
+
 class ExclusionStatus:
     PROPOSED = "PROPOSED"
     CONFIRMED = "CONFIRMED"

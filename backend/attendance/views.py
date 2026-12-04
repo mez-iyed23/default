@@ -31,6 +31,7 @@ from .models import (
 from .permissions import (
     IsDepartment,
     IsFaculty,
+    IsReportReader,
     IsStudent,
     display_name,
     has_role,
@@ -51,8 +52,10 @@ from .serializers import (
     MarkSerializer,
     ProgresSyncSerializer,
     QrScanSerializer,
+    ReportDecisionSerializer,
     SessionCreateSerializer,
 )
+from .services import alerts as alerts_service
 from .services import attendance as attendance_service
 from .services import exclusion as exclusion_service
 from .services import justifications as justification_service
@@ -532,10 +535,28 @@ class AlertListView(APIView):
         return Response(AttendanceAlertSerializer(queryset[:300], many=True).data)
 
 
-class ReportView(APIView):
-    """B1 - rapport filtrable, export JSON / CSV / PDF."""
+class AlertDecisionView(APIView):
+    """Decision N1 sur une alerte de seuil."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsDepartment]
+
+    def post(self, request, pk: int):
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        alert = alerts_service.decide_alert(
+            reviewer=request.user,
+            alert_id=pk,
+            action=serializer.validated_data["action"],
+            reason=serializer.validated_data.get("reason", ""),
+            request=request,
+        )
+        return Response(AttendanceAlertSerializer(alert).data)
+
+
+class ReportView(APIView):
+    """B1 - rapport filtrable, export JSON / CSV / PDF (A2/N1/N2/N3 uniquement)."""
+
+    permission_classes = [IsAuthenticated, IsReportReader]
 
     def get(self, request):
         params = request.query_params
@@ -563,6 +584,39 @@ class ReportView(APIView):
             response["Content-Disposition"] = 'attachment; filename="rapport_presences.pdf"'
             return response
         return Response(report)
+
+
+class ReportDecisionView(APIView):
+    """Decision N1 depuis les rapports (justificatif ou alerte de seuil)."""
+
+    permission_classes = [IsDepartment]
+
+    def post(self, request):
+        serializer = ReportDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item_type = serializer.validated_data["item_type"]
+        item_id = serializer.validated_data["item_id"]
+        action = serializer.validated_data["action"]
+        reason = serializer.validated_data.get("reason", "")
+
+        if item_type == "justification":
+            justification = justification_service.decide(
+                reviewer=request.user,
+                justification_id=item_id,
+                action=action,
+                reason=reason,
+                request=request,
+            )
+            return Response(JustificationSerializer(justification).data)
+
+        alert = alerts_service.decide_alert(
+            reviewer=request.user,
+            alert_id=item_id,
+            action=action,
+            reason=reason,
+            request=request,
+        )
+        return Response(AttendanceAlertSerializer(alert).data)
 
 
 class ExclusionListCreateView(APIView):

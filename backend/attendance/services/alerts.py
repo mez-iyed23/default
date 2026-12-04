@@ -14,16 +14,20 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-from academic_structure.models import Module
+from academic_structure.models import Module, TeachingAssignment
 from authorization.models import UserRole
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-from ..constants import AlertAudience, AlertLevel
+from ..constants import AlertAudience, AlertLevel, AlertReviewStatus
 from ..models import AbsenceCounter, AttendanceAlert
 from ..notifications import notify, notify_many
+from ..permissions import REVIEW_ROLES, has_scoped_role
+from .audit import log
 
 DEFAULT_THRESHOLDS = {
     "UNJUSTIFIED_WARNING": 2,
@@ -201,3 +205,107 @@ def evaluate_many(counters: Iterable[AbsenceCounter]) -> list[AttendanceAlert]:
 
 def alerts_for_student(student_id: int) -> list[AttendanceAlert]:
     return list(AttendanceAlert.objects.filter(student_id=student_id))
+
+
+def decide_alert(
+    *,
+    reviewer,
+    alert_id: int,
+    action: str,
+    reason: str = "",
+    request=None,
+    now=None,
+) -> AttendanceAlert:
+    """Decision N1 sur une alerte de seuil / element de rapport."""
+    normalized = str(action or "").strip().upper()
+    if normalized in ("APPROVE", "APPROVED", "APPROUVER", "ACCEPT", "ACCEPTED", "ACCEPTER"):
+        target_status = AlertReviewStatus.APPROVED
+    elif normalized in ("REJECT", "REJECTED", "REJETER"):
+        target_status = AlertReviewStatus.REJECTED
+    else:
+        raise ValidationError({"action": ["Valeur attendue : APPROVE ou REJECT."]})
+
+    reason = (reason or "").strip()
+    if target_status == AlertReviewStatus.REJECTED and not reason:
+        raise ValidationError({"reason": ["Le motif de rejet est obligatoire."]})
+
+    with transaction.atomic():
+        alert = (
+            AttendanceAlert.objects.select_for_update(of=("self",))
+            .select_related(
+                "student",
+                "module",
+                "module__teaching_unit__program__department__faculty",
+            )
+            .filter(pk=alert_id)
+            .first()
+        )
+        if alert is None:
+            raise NotFound("Alerte de presence introuvable.")
+
+        program = alert.module.teaching_unit.program
+        if not has_scoped_role(reviewer, REVIEW_ROLES, program):
+            raise PermissionDenied(
+                "Seul le chef de departement (N1) du parcours peut statuer sur cette alerte."
+            )
+        if alert.review_status != AlertReviewStatus.PENDING:
+            raise ValidationError(
+                {"detail": "Cette alerte a deja ete traitee."},
+                code="ALERT_ALREADY_DECIDED",
+            )
+
+        moment = now or timezone.now()
+        alert.review_status = target_status
+        alert.reviewed_by = reviewer
+        alert.reviewed_at = moment
+        alert.review_reason = reason if target_status == AlertReviewStatus.REJECTED else reason
+        alert.save(
+            update_fields=["review_status", "reviewed_by", "reviewed_at", "review_reason"]
+        )
+
+    module_label = alert.module_label or alert.module_id
+    if target_status == AlertReviewStatus.APPROVED:
+        msg = f"L'alerte de seuil sur le module {module_label} a ete approuvee par le departement (N1)."
+        level = "info"
+    else:
+        msg = (
+            f"L'alerte de seuil sur le module {module_label} a ete rejetee par le departement (N1). "
+            f"Motif : {reason}"
+        )
+        level = "warning"
+
+    notify(
+        alert.student,
+        "Decision sur alerte d'assiduite",
+        msg,
+        data={"module_id": alert.module_id, "review_status": target_status},
+        level=level,
+        target_id=alert.module_id,
+    )
+    teacher_ids = list(
+        TeachingAssignment.objects.filter(module_id=alert.module_id).values_list(
+            "teacher_id", flat=True
+        )
+    )
+    if teacher_ids:
+        teachers = list(
+            get_user_model().objects.filter(pk__in=teacher_ids, is_active=True)
+        )
+        notify_many(
+            teachers,
+            "Decision sur alerte d'assiduite",
+            msg,
+            data={"module_id": alert.module_id, "review_status": target_status},
+            level=level,
+            target_id=alert.module_id,
+        )
+
+    log(
+        reviewer,
+        "ALERT_DECIDED",
+        target=alert,
+        request=request,
+        decision=target_status,
+        reason=reason,
+    )
+    return alert

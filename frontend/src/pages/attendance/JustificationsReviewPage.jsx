@@ -12,7 +12,7 @@ import {
 
 const STATUTS = {
   PENDING: "En attente",
-  ACCEPTED: "Accepté",
+  ACCEPTED: "Approuvé",
   REJECTED: "Rejeté",
 };
 
@@ -25,7 +25,7 @@ const ONGLETS = [
 
 export default function JustificationsReviewPage() {
   const { activeRole, isDemo } = useAuth();
-  const peutDecider = activeRole === "N1" || activeRole === "N3";
+  const peutDecider = activeRole === "N1";
 
   const [statutFiltre, setStatutFiltre] = useState("PENDING");
   const [demandes, setDemandes] = useState([]);
@@ -161,6 +161,11 @@ export default function JustificationsReviewPage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {!peutDecider ? (
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-300/60 ring-inset">
+                Lecture seule ({activeRole})
+              </span>
+            ) : null}
             <div className="inline-flex overflow-hidden rounded-lg border border-hairline">
               {ONGLETS.map((onglet) => (
                 <button

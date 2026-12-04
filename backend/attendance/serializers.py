@@ -219,6 +219,13 @@ class DecisionSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
 
 
+class ReportDecisionSerializer(serializers.Serializer):
+    item_type = serializers.ChoiceField(choices=["alert", "justification"])
+    item_id = serializers.IntegerField(min_value=1)
+    action = serializers.CharField()
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+
 class AbsenceCounterSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
     module_label = serializers.CharField(read_only=True)
@@ -263,6 +270,7 @@ class AbsenceCounterSerializer(serializers.ModelSerializer):
 class AttendanceAlertSerializer(serializers.ModelSerializer):
     module_label = serializers.CharField(read_only=True)
     student_name = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.SerializerMethodField()
 
     class Meta:
         model = AttendanceAlert
@@ -280,12 +288,20 @@ class AttendanceAlertSerializer(serializers.ModelSerializer):
             "message",
             "notification_reference",
             "delivered",
+            "review_status",
+            "reviewed_by",
+            "reviewed_by_name",
+            "reviewed_at",
+            "review_reason",
             "created_at",
         )
         read_only_fields = fields
 
     def get_student_name(self, obj) -> str:
         return display_name(obj.student)
+
+    def get_reviewed_by_name(self, obj) -> str:
+        return display_name(obj.reviewed_by)
 
 
 class ExclusionCaseSerializer(serializers.ModelSerializer):

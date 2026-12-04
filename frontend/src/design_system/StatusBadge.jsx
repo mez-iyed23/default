@@ -35,6 +35,9 @@ export const STATUS_TONES = {
   present: "success",
   justifie: "success",
   accepte: "success",
+  acceptee: "success",
+  approuve: "success",
+  approuvee: "success",
   publie: "success",
   resolu: "success",
   pending: "warning",
@@ -43,6 +46,7 @@ export const STATUS_TONES = {
   absent: "danger",
   "non justifie": "danger",
   rejete: "danger",
+  rejetee: "danger",
 };
 
 /** Renvoie la tonalité (`success` | `warning` | `danger` | `neutral`) d'un statut. */

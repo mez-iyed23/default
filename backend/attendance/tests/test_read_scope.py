@@ -280,9 +280,7 @@ class ReadScopeTests(BaseAttendanceTest):
         self.assertEqual({item["student"] for item in alerts.data}, {self.student1.pk})
 
         report = self.client.get(f"{API}/reports/")
-        self.assertEqual(
-            {row["student_id"] for row in report.data["students"]}, {self.student1.pk}
-        )
+        self.assertEqual(report.status_code, 403)
 
     def test_student_cannot_download_another_students_justification(self):
         self.client.force_authenticate(self.student1)
@@ -308,3 +306,68 @@ class ReadScopeTests(BaseAttendanceTest):
         self.assertEqual(response.status_code, 201, response.data)
         close = self.close_session(session_id)
         self.assertEqual(close.status_code, 200, close.data)
+
+    def test_a3_and_a1_forbidden_on_reports(self):
+        a3 = self.make_user("A3LOG", "A3", "Logistique")
+        for user in (self.student1, a3):
+            self.client.force_authenticate(user)
+            self.assertEqual(self.client.get(f"{API}/reports/").status_code, 403)
+            self.assertEqual(self.client.get(f"{API}/reports/?export=csv").status_code, 403)
+
+    def test_teacher_cannot_query_other_teacher_module_or_group_reports(self):
+        self.client.force_authenticate(self.teacher)
+        self.assertEqual(
+            self.client.get(f"{API}/reports/", {"module_id": self.other_module.pk}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.get(f"{API}/reports/", {"group_id": self.other_program.pk}).status_code,
+            403,
+        )
+
+    def test_only_n1_can_approve_or_reject_alerts_and_justifications(self):
+        from attendance.models import AttendanceAlert
+
+        alert = AttendanceAlert.objects.filter(module=self.module).first()
+        self.assertIsNotNone(alert)
+        alert_url = f"{API}/alerts/{alert.pk}/decision/"
+        report_decision_url = f"{API}/reports/decision/"
+
+        # A1, A2, A3, N2, N3 sont refuses (403)
+        a3 = self.make_user("A3DEC", "A3", "Support")
+        for forbidden_user in (self.student1, self.teacher, a3, self.n2, self.n3):
+            self.client.force_authenticate(forbidden_user)
+            self.assertEqual(
+                self.client.post(alert_url, {"action": "APPROVE"}, format="json").status_code,
+                403,
+            )
+            self.assertEqual(
+                self.client.post(
+                    f"{API}/justifications/{self.justification_a_id}/decision/",
+                    {"action": "ACCEPT"},
+                    format="json",
+                ).status_code,
+                403,
+            )
+
+        # N1 d'un autre departement refuse (403)
+        self.client.force_authenticate(self.other_n1)
+        self.assertEqual(
+            self.client.post(alert_url, {"action": "APPROVE"}, format="json").status_code,
+            403,
+        )
+
+        # N1 du departement : Rejet sans motif -> 400
+        self.client.force_authenticate(self.n1)
+        bad_reject = self.client.post(alert_url, {"action": "REJECT"}, format="json")
+        self.assertEqual(bad_reject.status_code, 400)
+
+        # N1 du departement : Approbation -> 200
+        ok = self.client.post(
+            report_decision_url,
+            {"item_type": "alert", "item_id": alert.pk, "action": "APPROVE"},
+            format="json",
+        )
+        self.assertEqual(ok.status_code, 200, ok.data)
+        self.assertEqual(ok.data["review_status"], "APPROVED")
+        self.assertEqual(ok.data["reviewed_by"], self.n1.pk)

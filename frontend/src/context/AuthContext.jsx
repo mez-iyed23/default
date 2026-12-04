@@ -269,8 +269,10 @@ export function AuthProvider({ children, demoUser = "direction" }) {
 
   const appliquerUtilisateur = useCallback((profil, source) => {
     const normalise = normaliserUtilisateur(profil);
+    const roleChoisi = roleInitial(normalise);
+    memoriserRole(roleChoisi);
     setUser(normalise);
-    setActiveRole(roleInitial(normalise));
+    setActiveRole(roleChoisi);
     setMode(source);
     setStatus(normalise.roles.length > 0 ? "authenticated" : "anonymous");
     setError(null);
