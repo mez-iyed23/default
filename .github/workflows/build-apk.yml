@@ -33,14 +33,34 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android licenses
-        run: yes | sdkmanager --licenses >/dev/null 2>&1 || true
-
-      - name: Install Android platform 37
-        run: sdkmanager "platforms;android-37" "platform-tools" || true
+      - name: Configure Android SDK (preinstalled on runner)
+        run: |
+          if [ -z "$ANDROID_HOME" ] && [ -d /usr/local/lib/android/sdk ]; then
+            echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+            echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+            export ANDROID_HOME=/usr/local/lib/android/sdk
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -n "$SDKMANAGER" ] && [ -x "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: $SDKMANAGER"
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-37" "platform-tools" || true
+          else
+            echo "sdkmanager introuvable; Gradle tentera le telechargement automatique."
+          fi
+          {
+            echo "### Android SDK"
+            echo '```'
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            ls "$ANDROID_HOME/platforms" 2>&1 || true
+            ls "$ANDROID_HOME/build-tools" 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -78,5 +98,5 @@ jobs:
           else
             gh release create "$TAG" "$APK" \
               --title "R2 Pédagogie — APK (louai1)" \
-              --notes "APK debug généré automatiquement depuis la branche louai1. Téléchargement direct : app-debug.apk"
+              --notes "APK debug généré automatiquement depuis la branche louai1."
           fi
