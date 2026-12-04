@@ -9,6 +9,8 @@ Organisation des URL :
 * ``/api/schema/``       : schéma OpenAPI + documentation Swagger.
 """
 
+from importlib.util import find_spec
+
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
@@ -25,7 +27,6 @@ urlpatterns = [
     path("api/v1/", include("notifications.urls")),
     path("api/v1/", include("integrations.urls")),
     path("api/v1/", include("workflows.urls")),
-    path("api/attendance/", include("attendance.urls")),
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path(
         "api/docs/",
@@ -33,3 +34,6 @@ urlpatterns = [
         name="swagger-ui",
     ),
 ]
+
+if find_spec("attendance") is not None:
+    urlpatterns.append(path("api/v1/attendance/", include("attendance.urls")))

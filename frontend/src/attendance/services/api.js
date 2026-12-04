@@ -82,6 +82,37 @@ async function request(path, { method = "GET", body, form } = {}) {
   return data;
 }
 
+/**
+ * Telechargement authentifie d'un fichier (PDF, CSV).
+ *
+ * Un simple `<a href>` ne transmet pas le jeton DRF : on passe par fetch
+ * avec l'en-tete `Authorization` puis on declenche le telechargement du blob.
+ * Fonctionne aussi en authentification par session (cookies).
+ */
+async function download(path, fallbackName) {
+  const headers = { Accept: "*/*" };
+  const token = readToken();
+  if (token) headers.Authorization = `Token ${token}`;
+  const response = await fetch(`${BASE}${path}`, { headers, credentials: "same-origin" });
+  if (!response.ok) {
+    const contentType = response.headers.get("Content-Type") || "";
+    const data = contentType.includes("application/json")
+      ? await response.json().catch(() => ({}))
+      : {};
+    throw new Error(errorMessage(data, response.status));
+  }
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const filename = disposition.match(/filename="?([^";]+)"?/)?.[1] || fallbackName;
+  const blobUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
+}
+
 export const attendanceApi = {
   listSessions: (params = {}) => request(`/sessions/?${new URLSearchParams(params)}`),
   openSession: (session) => request("/sessions/", { method: "POST", body: session }),
@@ -109,7 +140,10 @@ export const attendanceApi = {
   justifications: (params = {}) => request(`/justifications/?${new URLSearchParams(params)}`),
   decideJustification: (id, action, reason = "") =>
     request(`/justifications/${id}/decision/`, { method: "POST", body: { action, reason } }),
+  /// URL directe : valable uniquement en authentification par session.
   justificationDocumentUrl: (id) => `${BASE}/justifications/${id}/document/`,
+  downloadJustificationDocument: (id) =>
+    download(`/justifications/${id}/document/`, "justificatif.pdf"),
 
   counters: (params = {}) => request(`/counters/?${new URLSearchParams(params)}`),
   alerts: (params = {}) => request(`/alerts/?${new URLSearchParams(params)}`),
@@ -117,12 +151,18 @@ export const attendanceApi = {
   report: (params = {}) => request(`/reports/?${new URLSearchParams(params)}`),
   reportExportUrl: (params = {}, format = "pdf") =>
     `${BASE}/reports/?${new URLSearchParams({ ...params, export: format })}`,
+  downloadReport: (params = {}, format = "pdf") =>
+    download(
+      `/reports/?${new URLSearchParams({ ...params, export: format })}`,
+      `rapport_presences.${format}`,
+    ),
 
   exclusions: (params = {}) => request(`/exclusions/?${new URLSearchParams(params)}`),
   proposeExclusion: (payload) => request("/exclusions/", { method: "POST", body: payload }),
   decideExclusion: (id, action, reason = "") =>
     request(`/exclusions/${id}/decision/`, { method: "POST", body: { action, reason } }),
   exclusionDocumentUrl: (id) => `${BASE}/exclusions/${id}/document/`,
+  downloadExclusionDocument: (id) => download(`/exclusions/${id}/document/`, "exclusion.pdf"),
 
   progresStatus: () => request("/progres/status/"),
   syncProgres: () => request("/progres/sync/", { method: "POST", body: {} }),
