@@ -1,0 +1,32 @@
+# Dépendances (réinstallables)
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Environnements locaux
+.env
+.env.local
+.env.*.local
+
+# Builds
+dist/
+dist-ssr/
+build/
+
+# Bases et médias locaux
+*.sqlite3
+db.sqlite3
+media/
+
+# Caches / outils
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.DS_Store
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
