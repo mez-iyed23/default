@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { GraduationCap, LogIn, ShieldCheck } from "lucide-react";
+import { GraduationCap, LogIn, Server, ShieldCheck } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { Alert, Button } from "../design_system";
 import { useAuth } from "../context/AuthContext";
+import { getApiBaseUrl, getConfiguredServerUrl, setConfiguredServerUrl } from "../services/api";
 
 const COMPTES_DEMO = [
-  { role: "A1", matricule: "ETU-2026-014", label: "Étudiant (014)" },
-  { role: "A1", matricule: "ETU-2026-015", label: "Étudiant seuil (015)" },
+  { role: "A1", matricule: "ETU-2026-014", label: "?tudiant (014)" },
+  { role: "A1", matricule: "ETU-2026-015", label: "?tudiant seuil (015)" },
   { role: "A2", matricule: "ENS-0042", label: "Enseignant" },
   { role: "A3", matricule: "A3-LOGISTIQUE", label: "Support A3" },
-  { role: "N1", matricule: "N1-DEPARTEMENT", label: "Département N1" },
-  { role: "N2", matricule: "N2-FACULTE", label: "Faculté N2" },
+  { role: "N1", matricule: "N1-DEPARTEMENT", label: "D?partement N1" },
+  { role: "N2", matricule: "N2-FACULTE", label: "Facult? N2" },
   { role: "N3", matricule: "N3-RECTORAT", label: "Rectorat N3" },
 ];
 
@@ -27,6 +28,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [erreur, setErreur] = useState(null);
   const [envoi, setEnvoi] = useState(false);
+  const [showServer, setShowServer] = useState(false);
+  const [serverUrl, setServerUrl] = useState(() => getConfiguredServerUrl() || "");
+  const [serverSaved, setServerSaved] = useState(false);
 
   const destination = location.state?.from ?? "/";
 
@@ -57,6 +61,13 @@ export default function LoginPage() {
     if (!password) setPassword("demo12345");
   }
 
+  function enregistrerServeur(event) {
+    event.preventDefault();
+    setConfiguredServerUrl(serverUrl);
+    setServerSaved(true);
+    window.setTimeout(() => setServerSaved(false), 2000);
+  }
+
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
@@ -66,9 +77,9 @@ export default function LoginPage() {
           </span>
           <div>
             <p className="text-sm font-semibold tracking-tight text-ink">
-              PUI · R2 Pédagogie
+              PUI ? R2 P?dagogie
             </p>
-            <p className="text-xs text-slate-500">Espace pédagogique unifié — socle P1</p>
+            <p className="text-xs text-slate-500">Espace p?dagogique unifi? ? socle P1</p>
           </div>
         </div>
 
@@ -81,15 +92,15 @@ export default function LoginPage() {
           </p>
 
           {isDemo ? (
-            <Alert tone="warning" title="Aperçu local" className="mt-4">
+            <Alert tone="warning" title="Aper?u local" className="mt-4">
               L'API Django n'est pas joignable : la connexion ouvre le profil de
-              démonstration ({mode}). Démarrez le backend pour une authentification
-              réelle.
+              d?monstration ({mode}). D?marrez le backend pour une authentification
+              r?elle.
             </Alert>
           ) : null}
 
           {erreur ? (
-            <Alert tone="error" title="Connexion refusée" className="mt-4">
+            <Alert tone="error" title="Connexion refus?e" className="mt-4">
               {erreur}
             </Alert>
           ) : null}
@@ -123,7 +134,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="••••••••"
+                placeholder="????????"
                 className="h-10 w-full rounded-md border border-hairline bg-white px-3 text-sm text-ink shadow-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 focus:outline-none"
               />
             </div>
@@ -138,9 +149,46 @@ export default function LoginPage() {
             </Button>
           </form>
 
+          <div className="mt-4 border-t border-hairline pt-4">
+            <button
+              type="button"
+              onClick={() => setShowServer((v) => !v)}
+              className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 hover:text-brand-700"
+            >
+              <Server aria-hidden="true" className="size-3.5" />
+              {showServer ? "Masquer" : "Configurer"} le serveur API (IP:Port)
+            </button>
+            {showServer ? (
+              <form onSubmit={enregistrerServeur} className="mt-3 space-y-2">
+                <label htmlFor="server-url" className="block text-[11px] font-medium text-slate-600">
+                  Adresse du serveur Django (m?me base de donn?es que le site web)
+                </label>
+                <input
+                  id="server-url"
+                  type="url"
+                  inputMode="url"
+                  value={serverUrl}
+                  onChange={(e) => { setServerUrl(e.target.value); setServerSaved(false); }}
+                  placeholder="http://192.168.1.15:8000"
+                  className="h-10 w-full rounded-md border border-hairline bg-white px-3 text-sm text-ink placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <Button type="submit" size="sm" variant="secondary">Enregistrer</Button>
+                  {serverSaved ? <span className="text-[11px] text-emerald-700">Enregistr?. Reconnectez-vous.</span> : null}
+                </div>
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Laissez vide pour le mode par d?faut. Sur un vrai t?l?phone, indiquez l'IP Wi-Fi du PC
+                  (ex. <span className="font-mono">http://192.168.1.15:8000</span>). ?mulateur Android :
+                  <span className="font-mono"> http://10.0.2.2:8000</span>.
+                  <br />API active : <span className="font-mono break-all">{getApiBaseUrl()}</span>
+                </p>
+              </form>
+            ) : null}
+          </div>
+
           <div className="mt-5 border-t border-hairline pt-4">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Comptes de démonstration (mot de passe : demo12345)
+              Comptes de d?monstration (mot de passe : demo12345)
             </p>
             <div className="flex flex-wrap gap-1.5">
               {COMPTES_DEMO.map((compte) => (
@@ -159,8 +207,8 @@ export default function LoginPage() {
 
           <p className="mt-4 flex items-start gap-2 border-t border-hairline pt-4 text-xs text-slate-500">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
-            Les rôles (A1, A2, A3, N1, N2, N3) sont attribués par le backend : le
-            client ne fait qu'afficher ceux qui sont accordés.
+            Les r?les (A1, A2, A3, N1, N2, N3) sont attribu?s par le backend : le
+            client ne fait qu'afficher ceux qui sont accord?s.
           </p>
         </div>
       </div>

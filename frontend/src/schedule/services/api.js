@@ -7,8 +7,21 @@
  * ex. ``payload.error.details.conflicts`` pour un 409).
  */
 import { request } from "../../services/api";
+import { cacheGet, cacheSet } from "../../services/offlineCache";
 
 const call = (path, options) => request(path, options);
+
+async function cachedCall(key, path, options) {
+  try {
+    const data = await request(path, options);
+    cacheSet(key, data);
+    return data;
+  } catch (error) {
+    const cached = cacheGet(key);
+    if (cached != null) return cached;
+    throw error;
+  }
+}
 
 const qs = (params = {}) => {
   const clean = Object.fromEntries(
@@ -21,10 +34,10 @@ const qs = (params = {}) => {
 const results = (data) => (Array.isArray(data) ? data : data?.results || []);
 
 export const scheduleApi = {
-  // Vues d'emploi du temps
-  week: (params) => call(`/schedule/timetable/week/${qs(params)}`),
-  semester: (params) => call(`/schedule/timetable/semester/${qs(params)}`),
-  overview: (params) => call(`/schedule/timetable/overview/${qs(params)}`),
+  // Vues d'emploi du temps (cache local pour consultation hors-ligne)
+  week: (params) => cachedCall(`schedule.week.${qs(params)}`, `/schedule/timetable/week/${qs(params)}`),
+  semester: (params) => cachedCall(`schedule.semester.${qs(params)}`, `/schedule/timetable/semester/${qs(params)}`),
+  overview: (params) => cachedCall(`schedule.overview.${qs(params)}`, `/schedule/timetable/overview/${qs(params)}`),
   /** Telecharge l'emploi du temps au format iCalendar (agenda telephone, Outlook, Google). */
   async exportIcs(params) {
     const text = await call(`/schedule/timetable/ics/${qs(params)}`);
@@ -53,7 +66,7 @@ export const scheduleApi = {
     call(`/schedule/sessions/${id}/makeup-decision/`, { method: "POST", body: { action, reason } }),
 
   // Salles et disponibilite
-  rooms: (params) => call(`/schedule/rooms/${qs({ page_size: 100, ...params })}`).then(results),
+  rooms: (params) => cachedCall(`schedule.rooms.${qs({ page_size: 100, ...params })}`, `/schedule/rooms/${qs({ page_size: 100, ...params })}`).then(results),
   createRoom: (body) => call("/schedule/rooms/", { method: "POST", body }),
   updateRoom: (id, body) => call(`/schedule/rooms/${id}/`, { method: "PATCH", body }),
   availability: (params) => call(`/schedule/rooms/availability/${qs(params)}`),

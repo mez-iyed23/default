@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Paperclip, Send } from "lucide-react";
+import { Camera, Paperclip, Send } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
 import { Alert, Button, Card, DataTable, StatusBadge } from "../../design_system";
@@ -15,9 +15,38 @@ import {
 const STATUTS = {
   NONE: "Absent",
   PENDING: "En attente",
-  JUSTIFIED: "Justifié",
-  UNJUSTIFIED: "Rejeté",
+  JUSTIFIED: "Justifi?",
+  UNJUSTIFIED: "Rejet?",
 };
+
+async function prendrePhotoCamera() {
+  // Prefer Capacitor Camera on native Android/iOS.
+  try {
+    const { Camera: CapCamera, CameraResultType, CameraSource } = await import("@capacitor/camera");
+    const photo = await CapCamera.getPhoto({
+      quality: 80,
+      allowEditing: false,
+      resultType: CameraResultType.Uri,
+      source: CameraSource.Camera,
+      saveToGallery: false,
+    });
+    const webPath = photo.webPath;
+    if (!webPath) throw new Error("Photo indisponible.");
+    const res = await fetch(webPath);
+    const blob = await res.blob();
+    const ext = (blob.type && blob.type.split("/")[1]) || "jpg";
+    return new File([blob], `justificatif-${Date.now()}.${ext}`, { type: blob.type || "image/jpeg" });
+  } catch (e) {
+    // If plugin is not available (web), signal caller to use file input fallback.
+    if (String(e?.message || e).toLowerCase().includes("unimplemented") || String(e).includes("not implemented")) {
+      throw new Error("CAMERA_FALLBACK");
+    }
+    // User cancelled is not an error to surface loudly.
+    const msg = String(e?.message || e);
+    if (msg.toLowerCase().includes("cancel")) return null;
+    throw e;
+  }
+}
 
 export default function JustificationsPage() {
   const { isDemo } = useAuth();
@@ -32,6 +61,7 @@ export default function JustificationsPage() {
   const [motif, setMotif] = useState("");
   const [fichier, setFichier] = useState(null);
   const [envoi, setEnvoi] = useState(false);
+  const [cameraBusy, setCameraBusy] = useState(false);
 
   async function charger() {
     setChargement(true);
@@ -48,7 +78,7 @@ export default function JustificationsPage() {
     } catch (error) {
       setErreur(
         error?.status === 403
-          ? "Votre rôle ne permet pas de consulter des absences."
+          ? "Votre r?le ne permet pas de consulter des absences."
           : (error?.message ?? "Absences indisponibles."),
       );
       setAbsences([]);
@@ -74,6 +104,24 @@ export default function JustificationsPage() {
     if (!recordId && justifiables.length) setRecordId(String(justifiables[0].record_id));
   }, [justifiables, recordId]);
 
+  async function onPrendrePhoto() {
+    setErreur(null);
+    setCameraBusy(true);
+    try {
+      const file = await prendrePhotoCamera();
+      if (file) setFichier(file);
+    } catch (e) {
+      if (String(e?.message) === "CAMERA_FALLBACK") {
+        // Trigger the native file input with capture as a web fallback.
+        document.getElementById("piece-jointe-camera")?.click();
+      } else {
+        setErreur(e?.message ?? "Impossible d'acc?der ? la cam?ra.");
+      }
+    } finally {
+      setCameraBusy(false);
+    }
+  }
+
   async function soumettre(event) {
     event.preventDefault();
     setErreur(null);
@@ -81,7 +129,7 @@ export default function JustificationsPage() {
     setEnvoi(true);
     try {
       await deposerJustificatif(Number(recordId), { reason: motif, document: fichier });
-      setMessage("Justificatif transmis : il est en attente de décision du département (N1).");
+      setMessage("Justificatif transmis : il est en attente de d?cision du d?partement (N1). Visible imm?diatement sur le web.");
       setMotif("");
       setFichier(null);
       await charger();
@@ -95,10 +143,10 @@ export default function JustificationsPage() {
   const colonnes = [
     {
       key: "session_date",
-      header: "Séance",
+      header: "S?ance",
       render: (absence) => (
         <span className="whitespace-nowrap text-slate-700">
-          {absence.session_date} — {absence.module_label}
+          {absence.session_date} ? {absence.module_label}
         </span>
       ),
     },
@@ -107,7 +155,7 @@ export default function JustificationsPage() {
       header: "Motif",
       render: (absence) => (
         <span className="block max-w-56 truncate text-slate-600">
-          {absence.justification?.reason ?? "—"}
+          {absence.justification?.reason ?? "?"}
         </span>
       ),
     },
@@ -123,15 +171,15 @@ export default function JustificationsPage() {
   return (
     <>
       <PageHeader
-        eyebrow="M2 · Présences"
+        eyebrow="M2 ? Pr?sences"
         title="Mes justifications"
-        description="Déposez un justificatif pour une absence ; le chef de département (N1) le valide."
+        description="D?posez un justificatif (photo ou PDF) pour une absence ; le chef de d?partement (N1) le valide sur le web."
       />
 
       {erreur ? (
-        <Alert tone="error" title="Action impossible" className="mb-4">
+        <Alert tone="error" title="Action impossible" className="mb-4" onDismiss={() => setErreur(null)}>
           {erreur}
-          {isDemo ? " Démarrez le backend Django pour vos absences réelles." : ""}
+          {isDemo ? " D?marrez le backend Django pour vos absences r?elles." : ""}
         </Alert>
       ) : null}
       {message ? (
@@ -142,8 +190,8 @@ export default function JustificationsPage() {
 
       {compteurs.length ? (
         <Card
-          title="Taux d'absentéisme par module"
-          subtitle="Seuil d'alerte : 2 absences non justifiées"
+          title="Taux d'absent?isme par module"
+          subtitle="Seuil d'alerte : 2 absences non justifi?es"
           className="mb-4"
           padded={false}
         >
@@ -160,8 +208,8 @@ export default function JustificationsPage() {
                       {compteur.module_label}
                     </p>
                     <p className="text-xs text-slate-500">
-                      {compteur.present_count} présent(s) · {compteur.absent_count} absence(s) ·{" "}
-                      {compteur.unjustified_count} non justifiée(s)
+                      {compteur.present_count} pr?sent(s) ? {compteur.absent_count} absence(s) ?{" "}
+                      {compteur.unjustified_count} non justifi?e(s)
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -182,16 +230,16 @@ export default function JustificationsPage() {
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <Card title="Nouveau justificatif" subtitle="PDF, 5 Mo maximum" className="xl:col-span-2">
+        <Card title="Nouveau justificatif" subtitle="Photo (cam?ra) ou PDF, 5 Mo max" className="xl:col-span-2">
           {justifiables.length === 0 ? (
             <p className="text-sm text-slate-500">
-              Aucune absence à justifier pour le moment.
+              Aucune absence ? justifier pour le moment.
             </p>
           ) : (
             <form className="space-y-3" onSubmit={soumettre}>
               <div>
                 <label htmlFor="seance" className="mb-1 block text-xs font-medium text-slate-600">
-                  Séance concernée
+                  S?ance concern?e
                 </label>
                 <select
                   id="seance"
@@ -201,7 +249,7 @@ export default function JustificationsPage() {
                 >
                   {justifiables.map((absence) => (
                     <option key={absence.record_id} value={absence.record_id}>
-                      {absence.session_date} — {absence.module_label}
+                      {absence.session_date} ? {absence.module_label}
                     </option>
                   ))}
                 </select>
@@ -217,27 +265,53 @@ export default function JustificationsPage() {
                   required
                   value={motif}
                   onChange={(event) => setMotif(event.target.value)}
-                  placeholder="Décrivez brièvement la raison de l'absence…"
+                  placeholder="D?crivez bri?vement la raison de l'absence?"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
                 />
               </div>
 
               <div>
-                <span className="mb-1 block text-xs font-medium text-slate-600">Pièce jointe</span>
-                <label
-                  htmlFor="piece-jointe"
-                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-4 text-xs text-slate-500 transition hover:border-brand-300 hover:bg-brand-50/40"
-                >
-                  <Paperclip aria-hidden="true" className="size-4" />
-                  {fichier ? fichier.name : "Choisir un fichier PDF"}
-                </label>
+                <span className="mb-1 block text-xs font-medium text-slate-600">Pi?ce jointe (photo ou PDF)</span>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="flex-1"
+                    onClick={onPrendrePhoto}
+                    loading={cameraBusy}
+                    leftIcon={<Camera aria-hidden="true" className="size-4" />}
+                  >
+                    Prendre une photo
+                  </Button>
+                  <label
+                    htmlFor="piece-jointe"
+                    className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 text-xs text-slate-600 transition hover:border-brand-300 hover:bg-brand-50/40"
+                  >
+                    <Paperclip aria-hidden="true" className="size-4" />
+                    Choisir un fichier
+                  </label>
+                </div>
                 <input
                   id="piece-jointe"
                   type="file"
-                  accept="application/pdf"
+                  accept="application/pdf,image/*"
                   className="sr-only"
                   onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
                 />
+                {/* Fallback input for camera capture on plain mobile web browsers */}
+                <input
+                  id="piece-jointe-camera"
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="sr-only"
+                  onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
+                />
+                {fichier ? (
+                  <p className="mt-2 truncate text-xs text-slate-600">
+                    Fichier s?lectionn? : <span className="font-medium">{fichier.name}</span>
+                  </p>
+                ) : null}
               </div>
 
               <Button
@@ -260,7 +334,7 @@ export default function JustificationsPage() {
               rowKey="record_id"
               loading={chargement}
               caption="Historique des absences"
-              emptyMessage="Aucune absence enregistrée."
+              emptyMessage="Aucune absence enregistr?e."
             />
           </div>
         </Card>
@@ -268,17 +342,17 @@ export default function JustificationsPage() {
 
       <Card
         title="Chronologie du dossier"
-        subtitle="Absence enregistrée → Justificatif déposé → Décision N1"
+        subtitle="Absence enregistr?e ? Justificatif d?pos? ? D?cision N1"
         className="mt-4"
       >
         {absences.length === 0 ? (
-          <p className="text-sm text-slate-500">Aucune absence enregistrée.</p>
+          <p className="text-sm text-slate-500">Aucune absence enregistr?e.</p>
         ) : (
           <ul className="space-y-4">
             {absences.map((absence) => (
               <li key={absence.record_id}>
                 <p className="mb-2 text-xs font-semibold text-ink">
-                  {absence.session_date} — {absence.module_label}
+                  {absence.session_date} ? {absence.module_label}
                 </p>
                 <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {(absence.timeline ?? []).map((etape) => (

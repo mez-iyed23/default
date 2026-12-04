@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">R2 P?dagogie</string>
+    <string name="title_activity_main">R2 P?dagogie</string>
+    <string name="package_name">dz.univ.pui.r2pedagogie</string>
+    <string name="custom_url_scheme">dz.univ.pui.r2pedagogie</string>
+</resources>

@@ -74,3 +74,61 @@ npm run build
 - `docs/architecture/p1-backend.md` — architecture backend
 - `docs/api/p1-endpoints.md` — endpoints API
 - `docs/database_schema.md` — schéma de base de données (ERD)
+
+## Application mobile (Capacitor / Android) ? m?me backend & m?me base SQLite
+
+L'app mobile est g?n?r?e depuis `frontend/` (Capacitor) et consomme **la m?me API Django** et **la m?me base de donn?es** (`backend/db.sqlite3`) que le site web : un scan QR, une justification ou une mise ? jour d'emploi du temps est visible imm?diatement des deux c?t?s.
+
+### 1) D?marrer Django sur le r?seau local (partag? web + mobile)
+
+Par d?faut le backend utilise SQLite (`backend/db.sqlite3`). Lancez-le en ?coutant sur toutes les interfaces pour que le t?l?phone/?mulateur y acc?de :
+
+```bash
+cd backend
+# Windows (PowerShell)
+$env:DB_ENGINE="sqlite"; $env:DJANGO_DEBUG="True"; python manage.py migrate
+$env:DB_ENGINE="sqlite"; $env:DJANGO_DEBUG="True"; python manage.py seed_demo
+$env:DB_ENGINE="sqlite"; $env:DJANGO_DEBUG="True"; python manage.py runserver 0.0.0.0:8000
+
+# Linux/macOS
+DB_ENGINE=sqlite DJANGO_DEBUG=True python manage.py migrate
+DB_ENGINE=sqlite DJANGO_DEBUG=True python manage.py seed_demo
+DB_ENGINE=sqlite DJANGO_DEBUG=True python manage.py runserver 0.0.0.0:8000
+```
+
+Le site web reste accessible sur `http://127.0.0.1:5173` (ou `http://localhost:5173`) et utilise la m?me API/DB.
+
+### 2) Construire / synchroniser l'app Android
+
+```bash
+cd frontend
+npm install
+npm run build
+npx cap sync android
+# puis ouvrir Android Studio pour g?n?rer l'APK :
+npx cap open android
+```
+
+Raccourci : `npm run mobile:build` (= build + `cap sync android`).
+
+Configuration Capacitor : `frontend/capacitor.config.json` (`appId: dz.univ.pui.r2pedagogie`, `androidScheme: http`, `cleartext: true`) pour autoriser l'API HTTP locale.
+
+### 3) Configurer l'adresse du serveur sur le t?l?phone
+
+Sur l'?cran de connexion mobile, ouvrez **? Configurer le serveur API (IP:Port) ?** et saisissez l'adresse du PC qui ex?cute Django :
+
+- ?mulateur Android : `http://10.0.2.2:8000`
+- T?l?phone r?el (m?me Wi-Fi que le PC) : `http://<IP_LOCALE_DU_PC>:8000` (ex. `http://192.168.1.15:8000`)
+
+L'URL est enregistr?e localement (localStorage) et utilis?e pour toutes les requ?tes (Token DRF).
+
+### 4) Tester la synchro temps r?el QR (t?l?phone ? web)
+
+1. D?marrer Django sur `0.0.0.0:8000` (?tape 1) et le frontend web (`npm run dev`).
+2. Sur le **web**, se connecter en enseignant `ENS-0042` / `demo12345`, ouvrir **Pr?sences ? G?n?rer un QR**, d?marrer le QR d'une s?ance.
+3. Sur le **t?l?phone** (app mobile), configurer l'IP du serveur, se connecter en ?tudiant `ETU-2026-014` / `demo12345`, appuyer sur **Scanner QR Pr?sence** et scanner le QR affich? sur le web.
+4. Le pointage est enregistr? dans la base partag?e : la liste ? Pr?sences en temps r?el ? c?t? web affiche l'?tudiant **Pr?sent** imm?diatement (rafra?chissement auto), et les compteurs/absences se mettent ? jour.
+
+Comptes utiles : ?tudiant `ETU-2026-014` / `demo12345`, enseignant `ENS-0042` / `demo12345`.
+
+> Remarque : le scan QR utilise la cam?ra arri?re (html5-qrcode / WebView) avec retour haptique ; une saisie manuelle du jeton est disponible en secours (?mulateur sans cam?ra).

@@ -20,9 +20,12 @@ from .audit import log
 from .counters import recalculate
 
 PDF_MAGIC = b"%PDF-"
+JPEG_MAGIC = b"\xff\xd8\xff"
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 DEFAULT_DEADLINE_DAYS = 3
 DEFAULT_MAX_BYTES = 5 * 1024 * 1024
 MAX_REASON_LENGTH = 2000
+ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 
 
 def _already_submitted() -> ValidationError:
@@ -51,10 +54,12 @@ def deadline_for(record: AttendanceRecord) -> datetime:
 
 def _validate_document(document) -> None:
     if document is None:
-        raise InvalidJustificationFile("Le justificatif PDF est obligatoire.")
+        raise InvalidJustificationFile("Le justificatif (PDF ou photo) est obligatoire.")
     name = str(getattr(document, "name", "") or "")
-    if not name.lower().endswith(".pdf"):
-        raise InvalidJustificationFile("Seul un fichier PDF est accepte.")
+    lower = name.lower()
+    ext = "." + lower.rsplit(".", 1)[-1] if "." in lower else ""
+    if ext not in ALLOWED_EXTENSIONS:
+        raise InvalidJustificationFile("Format non accept?. Utilisez un PDF ou une photo (JPG, PNG, WEBP).")
     max_bytes = int(
         getattr(settings, "ATTENDANCE_MAX_JUSTIFICATION_BYTES", DEFAULT_MAX_BYTES)
         or DEFAULT_MAX_BYTES
@@ -64,15 +69,23 @@ def _validate_document(document) -> None:
         raise InvalidJustificationFile("Le fichier est vide.")
     if size > max_bytes:
         raise InvalidJustificationFile(
-            f"Le fichier depasse la taille maximale de {max_bytes // (1024 * 1024)} Mo."
+            f"Le fichier depasse la taille maximale ({max_bytes // (1024 * 1024)} Mo)."
         )
-    head = document.read(5)
+    head = document.read(12)
     try:
         document.seek(0)
-    except Exception:  # pragma: no cover - flux non repositionnable
+    except Exception:  # pragma: no cover - defensive
         pass
-    if head != PDF_MAGIC:
-        raise InvalidJustificationFile("Le fichier n'est pas un PDF valide.")
+    if ext == ".pdf":
+        if not head.startswith(PDF_MAGIC):
+            raise InvalidJustificationFile("Le fichier n'est pas un PDF valide.")
+        return
+    is_jpeg = head.startswith(JPEG_MAGIC)
+    is_png = head.startswith(PNG_MAGIC)
+    is_webp = head.startswith(b"RIFF") and b"WEBP" in head[:12]
+    is_heic = ext in {".heic", ".heif"}
+    if not (is_jpeg or is_png or is_webp or is_heic):
+        raise InvalidJustificationFile("La photo du justificatif est invalide ou illisible.")
 
 
 def submit(

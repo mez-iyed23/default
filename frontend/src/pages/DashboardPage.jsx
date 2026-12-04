@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   CalendarDays,
+  Camera,
   MapPin,
 } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -493,8 +494,23 @@ export default function DashboardPage() {
             )}
           </Card>
 
-          {activeRole === "A1" ? (
+                    {activeRole === "A1" ? (
             <div className="space-y-2">
+              <Link
+                to="/attendance/qr/scan"
+                className="flex items-center justify-between gap-3 rounded-card border border-brand-200 bg-brand-600 px-4 py-4 text-sm font-semibold text-white shadow-card transition hover:bg-brand-700"
+              >
+                <span className="flex items-center gap-3">
+                  <span className="grid size-10 place-items-center rounded-xl bg-white/15">
+                    <Camera aria-hidden="true" className="size-5" />
+                  </span>
+                  <span>
+                    Scanner QR Pr?sence
+                    <span className="mt-0.5 block text-xs font-normal text-white/85">Marquez votre pr?sence en 1 scan</span>
+                  </span>
+                </span>
+                <ArrowRight aria-hidden="true" className="size-5 shrink-0" />
+              </Link>
               <Link
                 to="/attendance/justifications"
                 className="block rounded-card border border-brand-100 bg-brand-50 px-3 py-3 text-xs font-semibold text-brand-800 transition hover:border-brand-200"
@@ -503,12 +519,6 @@ export default function DashboardPage() {
                 <span className="mt-1 block font-normal text-brand-700">
                   {compteurs.reduce((total, compteur) => total + Number(compteur.pending_count || 0), 0)} absence(s) en attente
                 </span>
-              </Link>
-              <Link
-                to="/attendance/qr/scan"
-                className="block rounded-card border border-hairline bg-white px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-brand-200 hover:bg-brand-50/40"
-              >
-                Scanner un QR de séance
               </Link>
             </div>
           ) : activeRole === "A2" ? (

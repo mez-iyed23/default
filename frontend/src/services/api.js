@@ -10,9 +10,53 @@
  * jamais un mot de passe.
  */
 
-export const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1"
-).replace(/\/+$/, "");
+const SERVER_URL_STORAGE_KEY = "r2.server.url";
+
+function normalizeApiBaseUrl(value) {
+  const raw = String(value || "").trim().replace(/\/+$/, "");
+  if (!raw) return "";
+  // Accept either "http://host:8000" or ".../api/v1"
+  return /\/api\/v1$/i.test(raw) ? raw : `${raw}/api/v1`;
+}
+
+export function getConfiguredServerUrl() {
+  try {
+    const stored = window.localStorage.getItem(SERVER_URL_STORAGE_KEY);
+    if (stored && stored.trim()) return stored.trim();
+  } catch {
+    /* ignore */
+  }
+  return (
+    import.meta.env.VITE_SERVER_URL ||
+    import.meta.env.VITE_API_BASE_URL?.replace(/\/api\/v1\/?$/i, "") ||
+    ""
+  );
+}
+
+export function setConfiguredServerUrl(url) {
+  const clean = String(url || "").trim().replace(/\/+$/, "");
+  try {
+    if (clean) window.localStorage.setItem(SERVER_URL_STORAGE_KEY, clean);
+    else window.localStorage.removeItem(SERVER_URL_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+  return clean;
+}
+
+export function getApiBaseUrl() {
+  const configured = getConfiguredServerUrl();
+  if (configured) return normalizeApiBaseUrl(configured);
+  const envBase = (import.meta.env.VITE_API_BASE_URL || "").trim();
+  if (envBase) return normalizeApiBaseUrl(envBase);
+  // Mobile (Capacitor) has no Vite dev proxy: default to Android emulator host.
+  if (typeof window !== "undefined" && window.location?.protocol === "capacitor:") {
+    return "http://10.0.2.2:8000/api/v1";
+  }
+  return "http://127.0.0.1:8000/api/v1";
+}
+
+export const API_BASE_URL = getApiBaseUrl();
 
 /** `auto` | `token` | `session` — voir VITE_AUTH_MODE. */
 export const AUTH_MODE = (import.meta.env.VITE_AUTH_MODE || "auto").toLowerCase();
@@ -87,7 +131,7 @@ export function getCookie(name) {
 export async function ensureCsrfCookie() {
   if (getCookie("csrftoken")) return getCookie("csrftoken");
   try {
-    await fetch(`${API_BASE_URL}/auth/csrf/`, { credentials: "include" });
+    await fetch(`${getApiBaseUrl()}/auth/csrf/`, { credentials: "include" });
   } catch {
     /* endpoint facultatif : Django peut déjà avoir posé le cookie. */
   }
@@ -99,9 +143,10 @@ export async function ensureCsrfCookie() {
 /* -------------------------------------------------------------------------- */
 
 function construireUrl(path, query) {
+  const base = getApiBaseUrl();
   const url = /^https?:\/\//i.test(path)
     ? path
-    : `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+    : `${base}${path.startsWith("/") ? path : `/${path}`}`;
 
   if (!query) return url;
 
@@ -202,6 +247,9 @@ export const api = {
   setToken,
   clearToken,
   getCookie,
+  getApiBaseUrl,
+  getConfiguredServerUrl,
+  setConfiguredServerUrl,
 };
 
 export default api;

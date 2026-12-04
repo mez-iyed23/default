@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clock, QrCode, RefreshCw, Square } from "lucide-react";
+import { CheckCircle2, Clock, QrCode, RefreshCw, Square, Users } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
 import { Alert, Button, Card, StatusBadge } from "../../design_system";
@@ -8,6 +8,7 @@ import {
   demarrerQr,
   etatQr,
   fermerQr,
+  lireRoster,
   listerSessions,
 } from "../../services/attendanceApi";
 
@@ -16,7 +17,9 @@ export default function AttendanceQrPage() {
   const [sessions, setSessions] = useState([]);
   const [sessionId, setSessionId] = useState(null);
   const [qr, setQr] = useState(null);
+  const [roster, setRoster] = useState([]);
   const [erreur, setErreur] = useState(null);
+  const [loadingRoster, setLoadingRoster] = useState(false);
 
   useEffect(() => {
     let annule = false;
@@ -28,7 +31,7 @@ export default function AttendanceQrPage() {
         setSessions(normalisees);
         setSessionId((normalisees.find((item) => item.is_open) ?? normalisees[0])?.id ?? null);
       } catch (error) {
-        if (!annule) setErreur(error?.message ?? "Feuilles de présence indisponibles.");
+        if (!annule) setErreur(error?.message ?? "Feuilles de pr?sence indisponibles.");
       }
     })();
     return () => {
@@ -36,13 +39,36 @@ export default function AttendanceQrPage() {
     };
   }, []);
 
+  async function chargerRoster(id = sessionId) {
+    if (!id) return;
+    setLoadingRoster(true);
+    try {
+      const data = await lireRoster(id);
+      const students = data?.students ?? data?.roster ?? [];
+      setRoster(Array.isArray(students) ? students : []);
+    } catch {
+      /* roster may be unavailable in demo */
+    } finally {
+      setLoadingRoster(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!sessionId) return;
+    void chargerRoster(sessionId);
+  }, [sessionId]);
+
   useEffect(() => {
     if (!sessionId || !qr) return undefined;
     const minuterie = window.setInterval(async () => {
       try {
-        setQr(await etatQr(sessionId));
+        const [nextQr] = await Promise.all([
+          etatQr(sessionId),
+          chargerRoster(sessionId),
+        ]);
+        setQr(nextQr);
       } catch {
-        /* QR fermé : le prochain démarrage le rouvrira. */
+        /* QR ferm? : le prochain d?marrage le rouvrira. */
       }
     }, 5000);
     return () => window.clearInterval(minuterie);
@@ -52,9 +78,11 @@ export default function AttendanceQrPage() {
     if (!sessionId) return;
     setErreur(null);
     try {
-      setQr(await demarrerQr(sessionId));
+      const data = await demarrerQr(sessionId);
+      setQr(data);
+      await chargerRoster(sessionId);
     } catch (error) {
-      setErreur(error?.message ?? "Impossible de démarrer le QR.");
+      setErreur(error?.message ?? "Impossible de d?marrer le QR.");
     }
   }
 
@@ -63,110 +91,154 @@ export default function AttendanceQrPage() {
     try {
       await fermerQr(sessionId);
       setQr(null);
+      await chargerRoster(sessionId);
     } catch (error) {
       setErreur(error?.message ?? "Impossible de fermer le QR.");
     }
   }
 
+  const presents = roster.filter((s) => s.status === "PRESENT" || s.status === "present");
+  const absents = roster.filter((s) => !s.status || s.status === "ABSENT" || s.status === "absent");
+
   return (
     <>
       <PageHeader
-        eyebrow="M2 · Présences"
-        title="Générer un QR de pointage"
-        description="Le jeton tourne toutes les quelques secondes : un QR photographié hors séance devient inutilisable."
+        eyebrow="M2 ? Pr?sences"
+        title="QR de pointage (mobile)"
+        description="Affichez ce QR aux ?tudiants. Il se renouvelle automatiquement ; les scans apparaissent en temps r?el."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             {sessions.length > 1 ? (
               <select
                 value={sessionId ?? ""}
                 onChange={(event) => setSessionId(Number(event.target.value))}
-                aria-label="Choisir une séance"
-                className="h-9 max-w-56 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+                aria-label="Choisir une s?ance"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm sm:h-9 sm:w-auto sm:max-w-56"
               >
                 {sessions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.session_date} — {item.slot || item.group_label}
+                    {item.session_date} ? {item.slot || item.group_label}
                   </option>
                 ))}
               </select>
             ) : null}
-            <Button
-              size="sm"
-              onClick={demarrer}
-              disabled={!sessionId}
-              leftIcon={<RefreshCw aria-hidden="true" className="size-4" />}
-            >
-              {qr ? "Régénérer" : "Démarrer le QR"}
-            </Button>
-            {qr ? (
+            <div className="flex gap-2">
               <Button
                 size="sm"
-                variant="secondary"
-                onClick={arreter}
-                leftIcon={<Square aria-hidden="true" className="size-4" />}
+                className="flex-1 sm:flex-none"
+                onClick={demarrer}
+                disabled={!sessionId}
+                leftIcon={<RefreshCw aria-hidden="true" className="size-4" />}
               >
-                Fermer
+                {qr ? "R?g?n?rer" : "D?marrer le QR"}
               </Button>
-            ) : null}
+              {qr ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="flex-1 sm:flex-none"
+                  onClick={arreter}
+                  leftIcon={<Square aria-hidden="true" className="size-4" />}
+                >
+                  Fermer
+                </Button>
+              ) : null}
+            </div>
           </div>
         }
       />
 
       {erreur ? (
-        <Alert tone="error" title="QR indisponible" className="mb-4">
+        <Alert tone="error" title="QR indisponible" className="mb-4" onDismiss={() => setErreur(null)}>
           {erreur}
-          {isDemo ? " Démarrez le backend Django pour générer un QR réel." : ""}
+          {isDemo ? " D?marrez le backend Django pour g?n?rer un QR r?el." : ""}
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card
-          title="QR de la séance"
-          subtitle={qr ? `${qr.module_label} — ${qr.group_label}` : "Aucun QR actif"}
+          title="QR de la s?ance"
+          subtitle={qr ? `${qr.module_label} ? ${qr.group_label}` : "Aucun QR actif"}
           className="lg:col-span-2"
         >
-          <div className="flex flex-col items-center gap-4 py-4">
+          <div className="flex flex-col items-center gap-4 py-2 sm:py-4">
             {qr?.data_url ? (
               <img
                 src={qr.data_url}
-                alt="QR code de pointage de la séance"
-                className="size-52 rounded-2xl border border-slate-200 bg-white p-2"
+                alt="QR code de pointage de la s?ance"
+                className="w-full max-w-[280px] rounded-2xl border border-slate-200 bg-white p-3 sm:max-w-[320px]"
               />
             ) : (
-              <div className="grid size-44 place-items-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400 sm:size-52">
+              <div className="grid aspect-square w-full max-w-[260px] place-items-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 text-slate-400">
                 <QrCode aria-hidden="true" className="size-16" />
               </div>
             )}
 
-            <div className="flex items-center gap-2">
-              <StatusBadge status={qr ? "Présent" : "En attente"} />
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <StatusBadge status={qr ? "Pr?sent" : "En attente"} />
               <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
                 <Clock aria-hidden="true" className="size-3.5" />
                 {qr
-                  ? `${qr.registered ?? 0} pointage(s) — rotation ${qr.rotation_seconds ?? "—"} s`
+                  ? `${qr.registered ?? presents.length} pointage(s) ? rotation ${qr.rotation_seconds ?? "?"} s`
                   : "Aucun QR actif"}
               </span>
             </div>
 
             {qr?.token ? (
-              <p className="max-w-full truncate rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600">
+              <p className="w-full max-w-full truncate rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-[11px] text-slate-600">
                 {qr.token}
               </p>
             ) : null}
+            <p className="text-center text-[11px] text-slate-500">
+              Le QR se rafra?chit automatiquement. Les ?tudiants scannent depuis leur t?l?phone (ou le web).
+            </p>
           </div>
         </Card>
 
-        <Card title="Bon à savoir">
-          <Alert tone="warning" title="Vigilance fraude">
-            Le pointage est horodaté et limité au groupe inscrit ; un QR partagé
-            hors séance est rejeté côté serveur.
-          </Alert>
-          <ul className="mt-4 space-y-2 text-sm text-slate-600">
-            <li>• Jeton à rotation courte.</li>
-            <li>• Un seul pointage par étudiant et par séance.</li>
-            <li>• Les absents restent modifiables manuellement.</li>
-          </ul>
-        </Card>
+        <div className="space-y-4">
+          <Card title="Pr?sences en temps r?el" subtitle={`${presents.length} pr?sent(s) / ${roster.length} inscrit(s)`}>
+            <div className="mb-3 flex items-center gap-2 text-xs text-slate-500">
+              <Users aria-hidden="true" className="size-4" />
+              <span>{loadingRoster ? "Actualisation..." : "Mise ? jour auto toutes les 5 s pendant le QR."}</span>
+            </div>
+            <div className="max-h-72 space-y-1.5 overflow-auto pr-1">
+              {roster.length === 0 ? (
+                <p className="text-sm text-slate-500">Aucun inscrit charg?. Ouvrez/d?marrez la s?ance.</p>
+              ) : (
+                roster.map((s) => {
+                  const present = s.status === "PRESENT" || s.status === "present";
+                  return (
+                    <div key={s.student_id ?? s.id ?? s.matricule} className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-white px-2.5 py-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-slate-800">{s.name ?? s.full_name ?? s.student_name}</p>
+                        <p className="truncate text-[11px] text-slate-500">{s.matricule}</p>
+                      </div>
+                      {present ? (
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                          <CheckCircle2 aria-hidden="true" className="size-3" /> Pr?sent
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">En attente</span>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </Card>
+
+          <Card title="Bon ? savoir">
+            <Alert tone="warning" title="Vigilance fraude">
+              Le pointage est horodat? et limit? au groupe inscrit ; un QR partag?
+              hors s?ance est rejet? c?t? serveur.
+            </Alert>
+            <ul className="mt-4 space-y-2 text-sm text-slate-600">
+              <li>? Jeton ? rotation courte (anti-partage).</li>
+              <li>? Un seul pointage par ?tudiant et par s?ance.</li>
+              <li>? Les absents restent modifiables manuellement.</li>
+            </ul>
+          </Card>
+        </div>
       </div>
     </>
   );

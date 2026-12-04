@@ -6,7 +6,8 @@
  * n'est pas joignable, sans masquer les erreurs métier/RBAC (400/401/403).
  */
 import { m2MockService } from "../mocks/p2MockData";
-import { API_BASE_URL, api, getToken } from "./api";
+import { api, getApiBaseUrl, getToken } from "./api";
+import { cacheGet, cacheSet } from "./offlineCache";
 
 const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
   .trim()
@@ -43,7 +44,7 @@ async function telechargerProtege(path, fallbackName) {
   const headers = { Accept: "*/*" };
   const token = getToken();
   if (token) headers.Authorization = `Token ${token}`;
-  const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const url = `${getApiBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
   const response = await fetch(url, { headers, credentials: "include" });
   if (!response.ok) {
     throw new Error(`Téléchargement impossible (${response.status}).`);
@@ -136,11 +137,19 @@ export function scannerQr(token) {
 
 /* --- Justificatifs -------------------------------------------------------- */
 
-export function mesAbsences() {
-  return avecRepliM2(
-    () => api.get("/presences/me/absences/"),
-    () => m2MockService.mesAbsences(),
-  );
+export async function mesAbsences() {
+  try {
+    const data = await avecRepliM2(
+      () => api.get("/presences/me/absences/"),
+      () => m2MockService.mesAbsences(),
+    );
+    cacheSet("attendance.myAbsences", data);
+    return data;
+  } catch (e) {
+    const cached = cacheGet("attendance.myAbsences");
+    if (cached != null) return cached;
+    throw e;
+  }
 }
 
 export function deposerJustificatif(recordId, { reason, document } = {}) {
@@ -183,11 +192,19 @@ export function telechargerDocumentJustificatif(justificationId) {
 
 /* --- Suivi des absences (P-04 / P-05) ------------------------------------ */
 
-export function mesCompteurs() {
-  return avecRepliM2(
-    () => api.get("/presences/counters/"),
-    () => m2MockService.mesCompteurs(),
-  );
+export async function mesCompteurs() {
+  try {
+    const data = await avecRepliM2(
+      () => api.get("/presences/counters/"),
+      () => m2MockService.mesCompteurs(),
+    );
+    cacheSet("attendance.myCounters", data);
+    return data;
+  } catch (e) {
+    const cached = cacheGet("attendance.myCounters");
+    if (cached != null) return cached;
+    throw e;
+  }
 }
 
 export function mesAlertes() {

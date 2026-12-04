@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
 import Navbar from "./Navbar";
+import MobileBottomNav from "./MobileBottomNav";
 import UserProfileCard from "./UserProfileCard";
 
 /**
- * MainLayout — coquille commune à tous les espaces.
+ * MainLayout ? coquille commune ? tous les espaces.
  */
 export default function MainLayout() {
   const [profilOuvert, setProfilOuvert] = useState(false);
@@ -27,9 +28,10 @@ export default function MainLayout() {
           <UserProfileCard onClose={() => setProfilOuvert(false)} />
         </div>
       ) : null}
-      <main className="mx-auto w-full max-w-[1600px] px-3 pt-5 pb-16 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1600px] px-3 pt-5 pb-24 sm:px-6 md:pb-16 lg:px-8">
         <Outlet />
       </main>
+      <MobileBottomNav onProfile={() => setProfilOuvert((v) => !v)} />
     </div>
   );
 }

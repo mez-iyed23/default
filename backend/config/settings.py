@@ -44,7 +44,14 @@ if not SECRET_KEY:
     # Clé de développement uniquement : jamais utilisée hors DEBUG.
     SECRET_KEY = "django-insecure-dev-only-r2-pedagogie-ne-pas-utiliser-en-production"
 
-ALLOWED_HOSTS = get_list("DJANGO_ALLOWED_HOSTS", ["127.0.0.1", "localhost"])
+# In dev mode allow LAN/mobile devices (Android emulator, real phone on Wi-Fi).
+_default_hosts = ["127.0.0.1", "localhost", "10.0.2.2", ".localhost"]
+ALLOWED_HOSTS = get_list("DJANGO_ALLOWED_HOSTS", ["*"] if DEBUG else _default_hosts)
+if DEBUG and "*" not in ALLOWED_HOSTS:
+    # Keep explicit hosts but ensure common local/mobile origins work.
+    for _h in ("10.0.2.2", "host.docker.internal"):
+        if _h not in ALLOWED_HOSTS:
+            ALLOWED_HOSTS.append(_h)
 
 
 # ---------------------------------------------------------------------------
@@ -288,11 +295,25 @@ CORS_ALLOWED_ORIGINS = get_list(
         "http://127.0.0.1:5175",
         "http://localhost:4173",
         "http://127.0.0.1:4173",
+        "capacitor://localhost",
+        "http://localhost",
+        "https://localhost",
     ],
 )
-# Pratique en développement uniquement ; refusé par défaut hors DEBUG.
-CORS_ALLOW_ALL_ORIGINS = get_bool("CORS_ALLOW_ALL_ORIGINS", False) and DEBUG
-CSRF_TRUSTED_ORIGINS = get_list("CSRF_TRUSTED_ORIGINS", [])
+# Dev/mobile: allow all origins by default when DEBUG so the Capacitor Android app
+# (capacitor://localhost) and LAN phones (http://192.168.x.x) can call the API.
+# DRF Token auth is used (Authorization header), so CORS-all is safe in dev.
+CORS_ALLOW_ALL_ORIGINS = get_bool("CORS_ALLOW_ALL_ORIGINS", True) and DEBUG
+CSRF_TRUSTED_ORIGINS = get_list(
+    "CSRF_TRUSTED_ORIGINS",
+    [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost",
+        "https://localhost",
+        "capacitor://localhost",
+    ],
+)
 
 
 # ---------------------------------------------------------------------------

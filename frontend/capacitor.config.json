@@ -1,0 +1,20 @@
+{
+  "appId": "dz.univ.pui.r2pedagogie",
+  "appName": "R2 P?dagogie",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  },
+  "plugins": {
+    "Camera": {
+      "permissions": [
+        "camera",
+        "photos"
+      ]
+    }
+  }
+}
