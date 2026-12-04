@@ -81,7 +81,7 @@ export default function Navbar({ onToggleProfile, profileOpen = false }) {
   const { user, activeRole, logout } = useAuth();
 
   return (
-    <header className="sticky top-0 z-30 border-b border-hairline bg-white">
+    <header className="sticky top-0 z-30 border-b border-hairline bg-white print:hidden">
       <div className="mx-auto flex w-full max-w-[1600px] items-center gap-2 px-3 py-2 sm:gap-3 sm:px-6 lg:gap-4 lg:px-8">
         <Link
           to="/"

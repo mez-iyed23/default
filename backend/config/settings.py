@@ -78,8 +78,10 @@ INSTALLED_APPS = [
     "uploads",  # M3 — ressources pedagogiques
     "versioning",  # M3 — versions et statistiques
     "forum",  # M3 — questions par module
-    "timetable",  # M1 — emploi du temps
-    "schedule",  # M1/P2 — gestion avancee emploi du temps & rattrapages
+    # M1 — emploi du temps (systeme unique : seances, salles, publication,
+    # rattrapages ; l'ancien module ``timetable`` a ete retire, voir
+    # ``manage.py import_legacy_timetable`` pour reprendre ses donnees).
+    "schedule",
     "attendance",  # M2 — presences
 ]
 

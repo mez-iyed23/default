@@ -16,9 +16,10 @@ import { useAuth } from "../context/AuthContext";
 import UserProfileCard from "../layouts/UserProfileCard";
 import { mesAlertes, mesCompteurs } from "../services/attendanceApi";
 import { listerNotifications } from "../services/notificationsApi";
-import { listerSeances, listerDemandes } from "../services/timetableApi";
+import scheduleApi from "../schedule/services/api";
 
-const JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi"];
+// Semaine M1 : lundi (index 0) a dimanche (index 6), comme ``/schedule/timetable/week/``.
+const JOURS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 const CATEGORIE = {
   academique: "Pédagogie",
   workflow: "Validation",
@@ -38,9 +39,13 @@ function initiales(nom = "") {
 }
 
 function jourInitial() {
-  const libelle = new Intl.DateTimeFormat("fr-FR", { weekday: "long" }).format(new Date());
-  const jour = JOURS.find((item) => item.toLocaleLowerCase("fr-FR") === libelle);
-  return jour ? JOURS.indexOf(jour) : 0;
+  return (new Date().getDay() + 6) % 7; // 0 = lundi
+}
+
+function aujourdhuiIso() {
+  const maintenant = new Date();
+  maintenant.setMinutes(maintenant.getMinutes() - maintenant.getTimezoneOffset());
+  return maintenant.toISOString().slice(0, 10);
 }
 
 function ProgressRing({ value, tone = "brand", label }) {
@@ -118,12 +123,12 @@ function EmptyState({ children }) {
 }
 
 function LibelleType({ seance }) {
-  return seance.type_libelle || seance.type || "—";
+  return seance.session_type_label || seance.session_type || "—";
 }
 
 export default function DashboardPage() {
   const { user, activeRole, roles, isDemo } = useAuth();
-  const [seances, setSeances] = useState([]);
+  const [semaine, setSemaine] = useState(null);
   const [compteurs, setCompteurs] = useState([]);
   const [alertes, setAlertes] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -131,15 +136,18 @@ export default function DashboardPage() {
   const [jourIndex, setJourIndex] = useState(jourInitial);
   const [chargement, setChargement] = useState(true);
   const [erreurPlanning, setErreurPlanning] = useState("");
+  const [erreurAcces, setErreurAcces] = useState(false);
 
   useEffect(() => {
     let annule = false;
     const estEtudiant = activeRole === "A1";
-    const peutLireDemandes = ["A2", "A3", "N1", "N2", "N3"].includes(activeRole);
+    // A3 n'a pas acces a M1 (403 serveur) ; enseignants et responsables suivent les rattrapages.
+    const peutLireDemandes = ["A2", "N1", "N2", "N3"].includes(activeRole);
 
     const resultats = Promise.all([
-      listerSeances()
-        .then((data) => ({ data: Array.isArray(data) ? data : [] }))
+      scheduleApi
+        .week({ date: aujourdhuiIso() })
+        .then((data) => ({ data }))
         .catch((error) => ({ error })),
       listerNotifications({ limite: 6 })
         .then((data) => ({ data }))
@@ -155,14 +163,16 @@ export default function DashboardPage() {
             .catch(() => ({ data: [] }))
         : Promise.resolve({ data: [] }),
       peutLireDemandes
-        ? listerDemandes()
-            .then((data) => ({ data: Array.isArray(data) ? data : [] }))
+        ? scheduleApi
+            .sessions({ status: "REQUESTED", is_makeup: "true", page_size: 5 })
+            .then((data) => ({ data: Array.isArray(data) ? data : data?.results ?? [] }))
             .catch(() => ({ data: [] }))
         : Promise.resolve({ data: [] }),
     ]);
 
     resultats.then(([planning, fil, indicateurs, alertesReponse, demandesReponse]) => {
       if (annule) return;
+      setErreurAcces(planning.error?.status === 403);
       if (planning.error) {
         setErreurPlanning(
           planning.error?.status === 403
@@ -170,7 +180,7 @@ export default function DashboardPage() {
             : planning.error?.message || "Emploi du temps indisponible.",
         );
       } else {
-        setSeances(planning.data);
+        setSemaine(planning.data);
         setErreurPlanning("");
       }
       setNotifications(Array.isArray(fil.data) ? fil.data : Array.isArray(fil.data?.results) ? fil.data.results : []);
@@ -186,6 +196,7 @@ export default function DashboardPage() {
   }, [activeRole]);
 
   const estEtudiant = activeRole === "A1";
+  const seances = useMemo(() => semaine?.days?.flatMap((jour) => jour.sessions) ?? [], [semaine]);
   const alertesParModule = useMemo(
     () => new Map(alertes.filter((alerte) => alerte.audience === "STUDENT").map((alerte) => [alerte.module, alerte])),
     [alertes],
@@ -215,11 +226,11 @@ export default function DashboardPage() {
 
     const parModule = new Map();
     seances.forEach((seance) => {
-      const code = String(seance.module ?? seance.module_code ?? seance.module_nom ?? "");
+      const code = String(seance.module ?? seance.module_code ?? "");
       if (!code) return;
       const module = parModule.get(code) || {
         key: code,
-        label: seance.module_nom || seance.module_code || "Module",
+        label: seance.module_name || seance.module_code || "Module",
         count: 0,
       };
       module.count += 1;
@@ -233,53 +244,34 @@ export default function DashboardPage() {
         const progress = total ? (module.count / total) * 100 : 0;
         return {
           ...module,
-          detail: `${module.count} séance(s) planifiée(s) · part du planning`,
+          detail: `${module.count} séance(s) cette semaine`,
           progress,
           tone: "brand",
-          ringLabel: `${Math.round(progress)} % des séances planifiées`,
+          ringLabel: `${Math.round(progress)} % des séances de la semaine`,
         };
       });
   }, [activeRole, alertesParModule, compteurs, estEtudiant, seances]);
 
   const seancesDuJour = useMemo(
     () =>
-      seances
-        .filter(
-          (seance) =>
-            String(seance.jour_libelle || "").toLocaleLowerCase("fr-FR") ===
-            JOURS[jourIndex].toLocaleLowerCase("fr-FR"),
-        )
-        .sort((a, b) => String(a.heure_debut || "").localeCompare(String(b.heure_debut || ""))),
-    [jourIndex, seances],
+      [...(semaine?.days?.[jourIndex]?.sessions ?? [])].sort((a, b) =>
+        String(a.start_time || "").localeCompare(String(b.start_time || "")),
+      ),
+    [jourIndex, semaine],
   );
 
-  const activitesEnseignants = useMemo(() => {
-    const sessionsParId = new Map(seances.map((seance) => [String(seance.id), seance]));
-    const demandesFiltrees = demandes
-      .filter((demande) => ["ABSENCE", "RATTRAPAGE"].includes(demande.type))
-      .map((demande) => {
-        const seance = sessionsParId.get(String(demande.seance));
-        return {
-          key: `demande-${demande.id}`,
-          nom: seance?.enseignant_nom || demande.demandeur_nom || "",
-          module: seance?.module_nom || seance?.module_code || demande.seance_libelle || "",
-          statut:
-            demande.type_libelle ||
-            (demande.type === "ABSENCE" ? "Absence déclarée" : "Rattrapage demandé"),
-          etat: demande.statut_libelle || "",
-        };
-      });
-    const seancesRattrapage = seances
-      .filter((seance) => seance.statut === "RATTRAPAGE")
-      .map((seance) => ({
-        key: `seance-${seance.id}`,
-        nom: seance.enseignant_nom || "",
-        module: seance.module_nom || seance.module_code || "",
-        statut: "Séance de rattrapage",
-        etat: seance.date_ponctuelle || seance.statut_libelle || "",
-      }));
-    return [...demandesFiltrees, ...seancesRattrapage].slice(0, 5);
-  }, [demandes, seances]);
+  // Demandes de rattrapage en attente (M1) : enseignant = les siennes, N1-N3 = leur portee.
+  const activitesEnseignants = useMemo(
+    () =>
+      demandes.slice(0, 5).map((seance) => ({
+        key: `rattrapage-${seance.id}`,
+        nom: seance.teacher_name || "",
+        module: seance.module_name || seance.module_code || "",
+        statut: "Rattrapage demandé",
+        etat: `${seance.date} ${String(seance.start_time || "").slice(0, 5)}`,
+      })),
+    [demandes],
+  );
 
   function prevDay() {
     setJourIndex((index) => (index + JOURS.length - 1) % JOURS.length);
@@ -340,7 +332,7 @@ export default function DashboardPage() {
 
           <Card
             title="Emploi du temps du jour"
-            subtitle={`${seancesDuJour.length} séance(s) · données de l'emploi du temps`}
+            subtitle={`${seancesDuJour.length} séance(s) · ${semaine?.days?.[jourIndex]?.date ?? "semaine en cours"}`}
             padded={false}
           >
             <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2.5 sm:px-4">
@@ -384,21 +376,21 @@ export default function DashboardPage() {
                       <tr key={seance.id} className="border-t border-hairline align-top">
                         <td className="px-1.5 py-2.5 font-medium text-slate-700 sm:px-2">
                           <span className="block">
-                            {String(seance.heure_debut || "").slice(0, 5)}
+                            {String(seance.start_time || "").slice(0, 5)}
                           </span>
                           <span className="block text-slate-400">
-                            {String(seance.heure_fin || "").slice(0, 5)}
+                            {String(seance.end_time || "").slice(0, 5)}
                           </span>
                         </td>
                         <td className="px-1.5 py-2.5 text-slate-600 sm:px-2">
                           <span className="inline-flex items-center gap-1">
                             <MapPin aria-hidden="true" className="hidden size-3 shrink-0 sm:block" />
-                            <span className="truncate">{seance.salle_code || "—"}</span>
+                            <span className="truncate">{seance.room_code || "—"}</span>
                           </span>
                         </td>
                         <td className="px-1.5 py-2.5 font-medium text-ink sm:px-2">
-                          <span className="block truncate" title={seance.module_nom || seance.module_code}>
-                            {seance.module_nom || seance.module_code || "—"}
+                          <span className="block truncate" title={seance.module_name || seance.module_code}>
+                            {seance.module_name || seance.module_code || "—"}
                           </span>
                         </td>
                         <td className="px-1.5 py-2.5 text-slate-600 sm:px-2">
@@ -407,7 +399,7 @@ export default function DashboardPage() {
                           </span>
                         </td>
                         <td className="px-1.5 py-2.5 text-slate-600 sm:px-2">
-                          <span className="block break-words">{seance.statut_libelle || seance.statut || "—"}</span>
+                          <span className="block break-words">{seance.status_label || seance.status || "—"}</span>
                         </td>
                       </tr>
                     ))}
@@ -417,10 +409,11 @@ export default function DashboardPage() {
             ) : (
               <div className="px-3 py-4">
                 <EmptyState>
-                  {erreurPlanning ? "Les séances ne sont pas disponibles." : "Aucune séance pour ce jour."}
+                  {erreurPlanning || "Aucune séance pour ce jour."}
                 </EmptyState>
               </div>
             )}
+            {erreurAcces ? null : (
             <div className="border-t border-hairline px-3 py-3 text-right sm:px-4">
               <Link
                 to="/emploi-du-temps"
@@ -431,6 +424,7 @@ export default function DashboardPage() {
                 <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             </div>
+            )}
           </Card>
         </section>
 

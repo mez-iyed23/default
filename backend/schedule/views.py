@@ -43,7 +43,7 @@ from .publication.services import (
     reject_publication,
     request_publication,
 )
-from .room_availability.services import availability
+from .room_availability.services import availability, update_room
 from .serializers import (
     AvailabilityQuerySerializer,
     ConflictCheckSerializer,
@@ -142,7 +142,9 @@ class RoomDetailView(generics.RetrieveUpdateAPIView):
         if "faculty" in serializer.validated_data:
             _ensure_room_writer(self.request.user, serializer.validated_data["faculty"])
         before = RoomSerializer(room).data
-        room = serializer.save()
+        # Desactivation / maintenance : verifiees sous verrou de la salle (409).
+        room = update_room(actor=self.request.user, room=room, data=serializer.validated_data, request=self.request)
+        serializer.instance = room
         events.audit("room_updated", actor=self.request.user, target=room, before=before,
                      after=RoomSerializer(room).data, request=self.request)
 

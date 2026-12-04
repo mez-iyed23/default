@@ -1,6 +1,7 @@
 """Serialiseurs M1. Les regles metier vivent dans les services."""
 from __future__ import annotations
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from academic_structure.models import Module
@@ -20,9 +21,24 @@ class RoomSerializer(serializers.ModelSerializer):
         model = Room
         fields = (
             "id", "code", "name", "building", "capacity", "kind", "kind_label",
-            "faculty", "is_active", "created_at", "updated_at",
+            "faculty", "is_active", "maintenance_start", "maintenance_end", "maintenance_reason",
+            "under_maintenance_today", "created_at", "updated_at",
         )
         read_only_fields = ("created_at", "updated_at")
+
+    under_maintenance_today = serializers.SerializerMethodField()
+
+    def get_under_maintenance_today(self, room) -> bool:
+        return room.under_maintenance(timezone.localdate())
+
+    def validate(self, attrs):
+        start = attrs.get("maintenance_start", getattr(self.instance, "maintenance_start", None))
+        end = attrs.get("maintenance_end", getattr(self.instance, "maintenance_end", None))
+        if end is not None and start is None:
+            raise serializers.ValidationError({"maintenance_start": ["La date de debut de maintenance est obligatoire."]})
+        if start and end and end < start:
+            raise serializers.ValidationError({"maintenance_end": ["La fin de maintenance doit suivre son debut."]})
+        return attrs
 
 
 class SessionSummarySerializer(serializers.ModelSerializer):

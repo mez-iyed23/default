@@ -9,8 +9,12 @@ Integration au socle P1 :
   * la liste des inscrits est figee a l'ouverture de la feuille (``roster``)
     pour que l'historique reste stable meme si les inscriptions changent.
 
-La seance d'emploi du temps (P2, module ``schedule``) n'est pas encore livree :
-``timetable_session_id`` est un simple lien optionnel, jamais une dependance.
+Emploi du temps : le module M1 ``schedule`` (``/api/v1/schedule/``) est le seul
+systeme d'emploi du temps ; ``timetable_session_id`` contient l'identifiant d'une
+``schedule.ScheduleSession``. Ce lien reste optionnel et sans cle etrangere : P3
+n'importe jamais M1 et une feuille peut exister sans seance planifiee. (Les
+libelles « P2 » des champs ``slot`` / ``timetable_session_id`` designent ce meme
+module ; ils ne sont pas renommes pour ne pas generer de migration P3.)
 """
 from __future__ import annotations
 

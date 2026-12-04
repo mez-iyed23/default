@@ -9,7 +9,9 @@ class Migration(migrations.Migration):
         ("organization", "0004_alter_resourcecategory_code"),
         ("access_control", "0003_alter_enrollment_created_at_and_more"),
         ("forum", "0002_alter_forumthread_module"),
-        ("timetable", "0002_alter_creneau_created_at_alter_creneau_updated_at_and_more"),
+        # L'ancien module ``timetable`` (retire) dependait d'organization.Module ;
+        # il a ete livre dans le meme commit que cette migration, qui ne peut donc
+        # plus etre appliquee avant lui. Dependance retiree avec l'application.
         ("uploads", "0004_alter_resource_created_at_alter_resource_module_and_more"),
     ]
 

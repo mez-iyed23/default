@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  Building2,
+  CalendarCog,
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
@@ -18,7 +20,9 @@ import { ALL_ROLES } from "../context/AuthContext";
  * Navigation partagée, filtrée par rôle actif.
  *
  * Les routes sont celles convenues entre M1, M2 et M3 :
- *   M1  → /emploi-du-temps
+ *   M1  → /emploi-du-temps (A1, A2, N1, N2, N3 — A3 n'a pas acces à M1)
+ *         /emploi-du-temps/planification (N1, N2, N3)
+ *         /emploi-du-temps/salles (A2, N1, N2, N3)
  *   M2  → /attendance/qr/scan, /attendance/justifications (A1)
  *         /attendance, /attendance/qr (A2)
  *         /attendance/justifications/review (N1)
@@ -46,8 +50,23 @@ export const NAV_SECTIONS = [
         to: "/emploi-du-temps",
         label: "Emploi du temps",
         icon: CalendarDays,
-        roles: ALL_ROLES,
-        description: "Créneaux et salles du module",
+        roles: ["A1", "A2", "N1", "N2", "N3"],
+        description: "Semaine, semestre, export .ics et impression",
+        end: true,
+      },
+      {
+        to: "/emploi-du-temps/planification",
+        label: "Planification",
+        icon: CalendarCog,
+        roles: ["N1", "N2", "N3"],
+        description: "Séances, séries hebdomadaires et publication",
+      },
+      {
+        to: "/emploi-du-temps/salles",
+        label: "Salles",
+        icon: Building2,
+        roles: ["A2", "N1", "N2", "N3"],
+        description: "Disponibilité, maintenance et parc de salles",
       },
     ],
   },

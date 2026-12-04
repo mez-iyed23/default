@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
 import scheduleApi from "../services/api";
 import { ConflictList, formatDate, Notice, todayIso } from "../components/ScheduleUi";
+import { roomState } from "./roomState.js";
 
 const KINDS = [
   ["AMPHI", "Amphitheatre"],
@@ -11,7 +12,9 @@ const KINDS = [
 ];
 
 /**
- * Salles : disponibilite sur un creneau (R13) et gestion du parc (N2/N3).
+ * Salles : disponibilite sur un creneau (R13), etat (maintenance) et gestion
+ * du parc (N2/N3). Une salle en maintenance ne peut pas etre reservee ; le
+ * serveur refuse (409) une maintenance qui chevauche des seances a venir.
  */
 export default function RoomsPage({ profile }) {
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
@@ -24,6 +27,8 @@ export default function RoomsPage({ profile }) {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [maintenance, setMaintenance] = useState(null); // { room, start, end, reason }
+  const [blocking, setBlocking] = useState([]);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -71,14 +76,53 @@ export default function RoomsPage({ profile }) {
     }
   };
 
+  const failWith = (err) => {
+    setError(err.message);
+    setBlocking(err.payload?.error?.details?.sessions || []);
+  };
+
   const toggleRoom = async (room) => {
     setError(null);
+    setBlocking([]);
     try {
       await scheduleApi.updateRoom(room.id, { is_active: !room.is_active });
       setNotice(`Salle ${room.code} ${room.is_active ? "desactivee" : "reactivee"}.`);
       loadRooms();
     } catch (err) {
-      setError(err.message);
+      failWith(err);
+    }
+  };
+
+  const saveMaintenance = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setBlocking([]);
+    setBusy(true);
+    try {
+      await scheduleApi.updateRoom(maintenance.room.id, {
+        maintenance_start: maintenance.start,
+        maintenance_end: maintenance.end || null,
+        maintenance_reason: maintenance.reason,
+      });
+      setNotice(`Maintenance de la salle ${maintenance.room.code} enregistree.`);
+      setMaintenance(null);
+      loadRooms();
+    } catch (err) {
+      failWith(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const endMaintenance = async (room) => {
+    setError(null);
+    setBlocking([]);
+    try {
+      await scheduleApi.updateRoom(room.id, { maintenance_start: null, maintenance_end: null, maintenance_reason: "" });
+      setNotice(`Salle ${room.code} remise en service.`);
+      loadRooms();
+    } catch (err) {
+      failWith(err);
     }
   };
 
@@ -86,6 +130,18 @@ export default function RoomsPage({ profile }) {
     <section className="flex w-full flex-col gap-4">
       <Notice message={notice} onDismiss={() => setNotice(null)} />
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
+      {blocking.length ? (
+        <div role="alert" className="card text-sm">
+          <p className="font-medium">Seances a deplacer ou annuler d'abord :</p>
+          <ul className="mt-1 list-disc pl-5">
+            {blocking.map((item) => (
+              <li key={item.id}>
+                {formatDate(item.date)} {item.start_time}-{item.end_time} (seance #{item.id})
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <form onSubmit={search} className="card grid grid-cols-2 gap-3 sm:grid-cols-4">
         <h2 className="text-lg font-semibold" style={{ gridColumn: "1 / -1" }}>
@@ -192,12 +248,32 @@ export default function RoomsPage({ profile }) {
                     <td>{room.building}</td>
                     <td>{room.capacity}</td>
                     <td>{room.kind_label}</td>
-                    <td>{room.is_active ? "Active" : "Desactivee"}</td>
+                    <td>
+                      {roomState(room)}
+                      {room.maintenance_reason ? (
+                        <span className="block text-xs text-slate-500">{room.maintenance_reason}</span>
+                      ) : null}
+                    </td>
                     {canManage ? (
                       <td>
-                        <button type="button" className="btn-secondary btn-small" onClick={() => toggleRoom(room)}>
-                          {room.is_active ? "Desactiver" : "Reactiver"}
-                        </button>
+                        <div className="flex flex-wrap gap-1">
+                          <button type="button" className="btn-secondary btn-small" onClick={() => toggleRoom(room)}>
+                            {room.is_active ? "Desactiver" : "Reactiver"}
+                          </button>
+                          {room.maintenance_start ? (
+                            <button type="button" className="btn-secondary btn-small" onClick={() => endMaintenance(room)}>
+                              Fin de maintenance
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn-secondary btn-small"
+                              onClick={() => setMaintenance({ room, start: todayIso(), end: "", reason: "" })}
+                            >
+                              Maintenance
+                            </button>
+                          )}
+                        </div>
                       </td>
                     ) : null}
                   </tr>
@@ -206,6 +282,36 @@ export default function RoomsPage({ profile }) {
             </table>
           </div>
         )}
+        {canManage && maintenance ? (
+          <form onSubmit={saveMaintenance} className="grid grid-cols-2 gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:grid-cols-4">
+            <p className="text-sm font-medium" style={{ gridColumn: "1 / -1" }}>
+              Mettre la salle {maintenance.room.code} en maintenance (aucune reservation possible sur la periode)
+            </p>
+            <label className="field">
+              Du
+              <input type="date" value={maintenance.start} required
+                onChange={(event) => setMaintenance((current) => ({ ...current, start: event.target.value }))} />
+            </label>
+            <label className="field">
+              Au (vide = jusqu'a nouvel ordre)
+              <input type="date" value={maintenance.end} min={maintenance.start}
+                onChange={(event) => setMaintenance((current) => ({ ...current, end: event.target.value }))} />
+            </label>
+            <label className="field">
+              Motif
+              <input value={maintenance.reason} maxLength={255}
+                onChange={(event) => setMaintenance((current) => ({ ...current, reason: event.target.value }))} />
+            </label>
+            <div className="flex flex-wrap items-end gap-2">
+              <button type="submit" className="btn-primary" disabled={busy}>
+                {busy ? "Enregistrement..." : "Enregistrer"}
+              </button>
+              <button type="button" className="btn-secondary" onClick={() => setMaintenance(null)}>
+                Annuler
+              </button>
+            </div>
+          </form>
+        ) : null}
         {canManage ? (
           <form onSubmit={createRoom} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <label className="field">

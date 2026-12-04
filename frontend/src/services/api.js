@@ -17,6 +17,10 @@ export const API_BASE_URL = (
 /** `auto` | `token` | `session` — voir VITE_AUTH_MODE. */
 export const AUTH_MODE = (import.meta.env.VITE_AUTH_MODE || "auto").toLowerCase();
 
+import { extraireMessage } from "./errors.js";
+
+export { extraireMessage };
+
 const TOKEN_STORAGE_KEY = "p4.auth.token";
 const SAFE_METHODS = ["GET", "HEAD", "OPTIONS"];
 
@@ -26,6 +30,8 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    // Alias : les modules M1 / P3 lisent le corps d'erreur sous ce nom.
+    this.payload = data;
     this.url = url;
   }
 }
@@ -109,22 +115,6 @@ function construireUrl(path, query) {
   const chaine = parametres.toString();
   if (!chaine) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${chaine}`;
-}
-
-function extraireMessage(data, fallback) {
-  if (!data) return fallback;
-  if (typeof data === "string") return data;
-  if (typeof data.detail === "string") return data.detail;
-  if (typeof data.message === "string") return data.message;
-  if (typeof data === "object") {
-    const premiere = Object.entries(data)[0];
-    if (premiere) {
-      const [, valeur] = premiere;
-      const texte = Array.isArray(valeur) ? valeur[0] : valeur;
-      if (typeof texte === "string") return `${premiere[0]} : ${texte}`;
-    }
-  }
-  return fallback;
 }
 
 /**

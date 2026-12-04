@@ -89,17 +89,26 @@ class SeedDemoTests(APITestCase):
 
     def test_seed_demo_cree_emploi_du_temps_et_presences(self):
         call_command("seed_demo", stdout=StringIO())
-        Seance = apps.get_model("timetable", "Seance")
+        ScheduleSession = apps.get_model("schedule", "ScheduleSession")
+        Room = apps.get_model("schedule", "Room")
         AttendanceSession = apps.get_model("attendance", "AttendanceSession")
         Justification = apps.get_model("attendance", "Justification")
 
-        self.assertEqual(Seance.objects.count(), 5)
+        # 5 series hebdomadaires publiees (circuit N1 -> N2) + 1 serie en brouillon.
+        publiees = ScheduleSession.objects.filter(status="PUBLISHED")
+        self.assertEqual(publiees.values("module", "session_type", "group_label").distinct().count(), 5)
+        self.assertTrue(ScheduleSession.objects.filter(status="DRAFT", module__code="GL303").exists())
+        self.assertEqual(set(publiees.values_list("level", flat=True)), {3})
+        self.assertTrue(Room.objects.get(code="SALLE-MNT").under_maintenance(publiees.first().date))
         self.assertEqual(AttendanceSession.objects.count(), 2)
         self.assertEqual(Justification.objects.filter(status="PENDING").count(), 1)
 
     def test_seed_demo_est_idempotent(self):
         call_command("seed_demo", stdout=StringIO())
+        ScheduleSession = apps.get_model("schedule", "ScheduleSession")
+        seances = ScheduleSession.objects.count()
         call_command("seed_demo", stdout=StringIO())
+        self.assertEqual(ScheduleSession.objects.count(), seances)
 
         self.assertEqual(Resource.objects.count(), 3)
         self.assertEqual(Resource.objects.filter(est_epingle=True).count(), 1)

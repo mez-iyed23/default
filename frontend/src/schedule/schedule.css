@@ -1,0 +1,88 @@
+/* ---------------------------------------------------------------------------
+   M1 - emploi du temps : classes de composants des pages /emploi-du-temps.
+
+   Les utilitaires (flex, gap-3, text-sm...) viennent de Tailwind (index.css) ;
+   ce fichier ne porte que les composants propres au module, aux couleurs du
+   design system partage (jetons --color-brand-*, --color-hairline...).
+   Importe par les pages M1 (et par la feuille d'appel P3 qu'elles affichent).
+--------------------------------------------------------------------------- */
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--color-ink, #1e293b); }
+.field input, .field select, .field textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: white;
+  max-width: 100%;
+}
+.field input:focus, .field select:focus, .field textarea:focus {
+  outline: 2px solid var(--color-brand-200, #fecaca);
+  border-color: var(--color-brand-600, #e2001a);
+}
+.btn-primary, .btn-secondary, .btn-danger {
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-primary { border: 0; color: white; background: var(--color-brand-600, #e2001a); }
+.btn-primary:hover:not(:disabled) { background: var(--color-brand-700, #b91c1c); }
+.btn-secondary { border: 1px solid #cbd5e1; color: #334155; background: white; }
+.btn-secondary:hover:not(:disabled) { background: var(--color-canvas, #f8fafc); }
+.btn-danger { border: 1px solid #fecdd3; color: #be123c; background: #fff1f2; padding: 6px 12px; }
+.btn-small { padding: 4px 10px; font-size: 12px; }
+.btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.card { border: 1px solid var(--color-hairline, #e2e8f0); border-radius: 12px; background: white; padding: 16px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th, .data-table td { padding: 6px 8px; border-bottom: 1px solid var(--color-hairline, #e2e8f0); text-align: left; vertical-align: top; }
+.data-table th { font-size: 12px; color: #64748b; font-weight: 600; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; z-index: 50; }
+.modal { width: 100%; max-width: 640px; background: white; border-radius: 12px; padding: 16px; }
+.qr-image { width: 100%; height: 100%; image-rendering: pixelated; }
+
+/* Grille hebdomadaire : une colonne par jour sur ecran large, liste sur mobile. */
+.week-grid { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.week-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--color-hairline, #e2e8f0); border-radius: 10px; background: var(--color-canvas, #f8fafc); }
+.week-day__header { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }
+.week-day.is-today { border-color: var(--color-brand-600, #e2001a); background: var(--color-brand-50, #fef2f2); box-shadow: inset 0 3px 0 var(--color-brand-600, #e2001a); }
+.today-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--color-brand-600, #e2001a); color: white; font-size: 11px; font-weight: 600; }
+.schedule-card { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; background: white; border: 1px solid var(--color-hairline, #e2e8f0); border-left: 4px solid #0284c7; }
+.schedule-card--td { border-left-color: #059669; }
+.schedule-card--tp { border-left-color: #d97706; }
+.schedule-card.is-cancelled { opacity: 0.7; background: #fff1f2; }
+.schedule-card.is-cancelled p.font-medium { text-decoration: line-through; }
+@media (min-width: 900px) {
+  .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
+}
+
+/* Glisser-deposer. */
+.schedule-card-wrapper.is-draggable > .schedule-card { cursor: grab; position: relative; padding-left: 18px; }
+.schedule-card-wrapper.is-draggable > .schedule-card::before { content: "::"; position: absolute; left: 6px; top: 8px; color: #94a3b8; font-weight: 700; letter-spacing: -1px; }
+.schedule-card-wrapper.is-draggable > .schedule-card:hover { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18); }
+.schedule-card-wrapper.is-draggable:active > .schedule-card { cursor: grabbing; }
+.schedule-card-wrapper.is-moving > .schedule-card { opacity: 0.45; border-style: dashed; }
+.schedule-card-pending { display: flex; flex-direction: column; gap: 2px; }
+.schedule-card-pending > .schedule-card { border: 2px dashed #0284c7; background: #f0f9ff; animation: m1-pulse 1.2s ease-in-out infinite; }
+@keyframes m1-pulse { 50% { opacity: 0.6; } }
+.drop-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; padding: 4px; border-radius: 8px; background: white; border: 1px dashed #cbd5e1; }
+.drop-zone { display: flex; justify-content: center; gap: 2px; padding: 4px 2px; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums; user-select: none; }
+.drop-zone.is-valid { border: 1px dashed #059669; background: #ecfdf5; color: #065f46; }
+.drop-zone.is-valid.is-hover { background: #059669; color: white; border-style: solid; }
+.drop-zone.is-invalid { border: 1px solid #fecdd3; color: #9f1239; cursor: not-allowed; background: repeating-linear-gradient(45deg, #fff1f2, #fff1f2 4px, #ffe4e6 4px, #ffe4e6 8px); }
+.drop-zone.is-current { border: 1px solid #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+@media (pointer: coarse) {
+  /* Tactile : le glisser natif n'est pas fiable ; le bouton « Deplacer » sert d'alternative. */
+  .drag-hint { display: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card { padding-left: 8px; cursor: default; }
+}
+
+/* Impression (la barre de navigation porte ``print:hidden``). */
+@media print {
+  .no-print, .schedule-card button, .tabs, .modal-backdrop, .drop-zones, .drag-hint, .schedule-card-pending { display: none !important; }
+  .card, .week-day, .schedule-card { box-shadow: none; break-inside: avoid; }
+  .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+}

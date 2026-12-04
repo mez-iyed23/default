@@ -48,6 +48,11 @@ class Room(TimeStampedModel):
         help_text="Faculte gestionnaire ; vide = salle commune (N3).",
     )
     is_active = models.BooleanField("active", default=True)
+    # Maintenance (R13) : la salle ne peut pas etre reservee du ``maintenance_start``
+    # au ``maintenance_end`` inclus (fin vide = jusqu'a nouvel ordre).
+    maintenance_start = models.DateField("maintenance du", null=True, blank=True)
+    maintenance_end = models.DateField("maintenance au", null=True, blank=True)
+    maintenance_reason = models.CharField("motif de maintenance", max_length=255, blank=True, default="")
 
     class Meta:
         verbose_name = "salle"
@@ -55,10 +60,21 @@ class Room(TimeStampedModel):
         ordering = ("code",)
         constraints = [
             models.CheckConstraint(condition=Q(capacity__gte=1), name="room_capacity_positive"),
+            models.CheckConstraint(
+                condition=Q(maintenance_end__isnull=True)
+                | Q(maintenance_start__isnull=False, maintenance_end__gte=F("maintenance_start")),
+                name="room_maintenance_period_valid",
+            ),
         ]
 
     def __str__(self) -> str:
         return f"{self.code} - {self.name}"
+
+    def under_maintenance(self, day) -> bool:
+        """Vrai si la salle est en maintenance le jour ``day``."""
+        if self.maintenance_start is None or day < self.maintenance_start:
+            return False
+        return self.maintenance_end is None or day <= self.maintenance_end
 
 
 class ScheduleSession(TimeStampedModel):

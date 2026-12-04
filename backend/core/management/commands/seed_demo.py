@@ -6,10 +6,13 @@ Usage ::
 
 Scénario jury (7 minutes) :
 
-* 1 faculte, 2 departements, 6 modules, 10 salles (dont ``SALLE-MNT`` en
-  maintenance pour le controle R13 / E-03) ;
-* 2 groupes : ``Groupe 1`` (GL301) et ``Groupe 2`` (GL302) ;
-* un emploi du temps valide (N1), a publier en direct pendant la demo ;
+* 1 faculte, 2 departements, 6 modules (semestre 5, niveau 3), 10 salles
+  M1 (dont ``SALLE-MNT`` en maintenance : toute reservation y est refusee) ;
+* 2 groupes : ``Groupe 1`` (GL301) et ``Groupe 2`` (GL302), sous-groupes
+  ``G1`` / ``G2`` dans l'emploi du temps M1 ;
+* un emploi du temps M1 publie par le circuit reel (demande N1, validation
+  N2) : 5 series hebdomadaires sur le semestre, plus une serie GL303 en
+  brouillon a publier en direct pendant la demo ;
 * une feuille de presence passee avec : une absence a justifier, un etudiant
   a une absence du seuil et un justificatif en attente de decision N1 ;
 * des ressources pedagogiques pour GL301.
@@ -67,17 +70,10 @@ from attendance.models import AttendanceRecord, AttendanceSession, Justification
 from attendance.services.counters import recalculate
 from authorization.services import assign_role, ensure_default_roles
 from organization.models import ResourceCategory
-from timetable.models import (
-    Creneau,
-    EmploiDuTemps,
-    Salle,
-    Seance,
-    Semestre as SemestreEDT,
-    StatutEmploiDuTemps,
-    StatutSalle,
-    StatutSeance,
-    TypeSeance,
-)
+from schedule.constants import PublicationStatus, RoomKind, SessionType
+from schedule.constants import SessionStatus as StatutSeanceEdt
+from schedule.models import Room, ScheduleSession, TimetablePublication
+from schedule.publication.services import approve_publication, request_publication
 from uploads.models import Resource
 from versioning.services import creer_version
 
@@ -102,26 +98,38 @@ COMPTES = (
     ("ETU-2026-099", "Ines", "Ferhat", "ines.ferhat@example.com", "A1", False),
 )
 
-CRENEAUX = (
-    (1, "08:30", "10:00"),
-    (2, "10:15", "11:45"),
-    (3, "13:30", "15:00"),
-    (4, "15:15", "16:45"),
+#: Creneaux de reference de la demo (debut, fin).
+CRENEAUX = {
+    1: ("08:30", "10:00"),
+    2: ("10:15", "11:45"),
+    3: ("13:30", "15:00"),
+    4: ("15:15", "16:45"),
+}
+
+# 10 salles M1 ; SALLE-MNT est en maintenance (reservation refusee, 409).
+SALLES = (
+    ("AMPHI-B", "Amphitheatre B", "Batiment central", 180, RoomKind.AMPHI, False),
+    ("AMPHI-C", "Amphitheatre C", "Batiment central", 150, RoomKind.AMPHI, False),
+    ("S-101", "Salle 101", "Batiment A", 40, RoomKind.SALLE, False),
+    ("S-204", "Salle 204", "Batiment B", 35, RoomKind.SALLE, False),
+    ("S-205", "Salle 205", "Batiment B", 35, RoomKind.SALLE, False),
+    ("S-310", "Salle 310", "Batiment B", 30, RoomKind.SALLE, False),
+    ("S-311", "Salle 311", "Batiment B", 30, RoomKind.SALLE, False),
+    ("LABO-1", "Laboratoire 1", "Batiment C", 24, RoomKind.LABO, False),
+    ("LABO-3", "Laboratoire 3", "Batiment C", 24, RoomKind.LABO, False),
+    ("SALLE-MNT", "Salle en travaux", "Batiment D", 25, RoomKind.SALLE, True),
 )
 
-# 10 salles du referentiel ; SALLE-MNT est en maintenance (controle R13).
-SALLES = (
-    ("AMPHI-B", "Batiment central", 180, "Projecteur", StatutSalle.DISPONIBLE),
-    ("AMPHI-C", "Batiment central", 150, "Projecteur", StatutSalle.DISPONIBLE),
-    ("S-101", "Batiment A", 40, "Tableau", StatutSalle.DISPONIBLE),
-    ("S-204", "Batiment B", 35, "Projecteur", StatutSalle.DISPONIBLE),
-    ("S-205", "Batiment B", 35, "Projecteur", StatutSalle.DISPONIBLE),
-    ("S-310", "Batiment B", 30, "Tableau", StatutSalle.DISPONIBLE),
-    ("S-311", "Batiment B", 30, "Tableau", StatutSalle.DISPONIBLE),
-    ("LABO-1", "Batiment C", 24, "24 postes", StatutSalle.DISPONIBLE),
-    ("LABO-3", "Batiment C", 24, "24 postes", StatutSalle.DISPONIBLE),
-    ("SALLE-MNT", "Batiment D", 25, "En travaux", StatutSalle.MAINTENANCE),
+#: Series hebdomadaires : (module, type, sous-groupe, salle, jour 0=lundi, creneau).
+SERIES_PUBLIEES = (
+    ("GL301", SessionType.CM, "", "AMPHI-B", 0, 1),
+    ("GL301", SessionType.TD, "G1", "S-204", 1, 2),
+    ("GL301", SessionType.TP, "G1", "LABO-3", 3, 3),
+    ("GL302", SessionType.CM, "", "AMPHI-C", 2, 1),
+    ("GL302", SessionType.TD, "G2", "S-205", 4, 2),
 )
+#: Serie laissee en brouillon : publication en direct pendant la demo.
+SERIES_BROUILLON = (("GL303", SessionType.CM, "", "AMPHI-B", 3, 4),)
 
 MODULES = (
     ("GL301", "Architecture logicielle", 6),
@@ -176,7 +184,7 @@ class Command(BaseCommand):
         return annee
 
     def _structure(self):
-        """1 faculte, 2 departements, 1 parcours, 1 semestre, 6 modules."""
+        """1 faculte, 2 departements, 1 parcours, 1 semestre (S5 = niveau 3), 6 modules."""
         annee = self._annee_academique()
         faculte, _ = Faculty.objects.get_or_create(
             code="FST", defaults={"name": "Faculte des sciences et technologies"}
@@ -191,18 +199,26 @@ class Command(BaseCommand):
         programme, _ = Program.objects.get_or_create(
             department=departement, code="GL", defaults={"name": "Licence Genie logiciel"}
         )
+        # Semestre 5 : niveau 3, comme les inscriptions et les feuilles P3 de
+        # la demo (M1 deduit le niveau d'une seance du semestre du module).
         semestre, _ = Semester.objects.get_or_create(
             program=programme,
             academic_year=annee,
-            number=1,
-            defaults={"label": "Semestre 1"},
+            number=5,
+            defaults={
+                "label": "Semestre 5",
+                "start_date": annee.start_date,
+                "end_date": date(annee.start_date.year + 1, 1, 31),
+            },
         )
         ue, _ = TeachingUnit.objects.get_or_create(
             program=programme,
-            semester=semestre,
             code="GL3",
-            defaults={"name": "Unite GL3", "credits": 30},
+            defaults={"name": "Unite GL3", "credits": 30, "semester": semestre},
         )
+        # Base deja peuplee (ancienne version de la demo : UE au S1) : la
+        # structure existante n'est jamais modifiee, on suit son semestre.
+        semestre = ue.semester
         modules = {}
         for code, nom, credits in MODULES:
             module, _ = Module.objects.get_or_create(
@@ -211,7 +227,71 @@ class Command(BaseCommand):
                 defaults={"name": nom, "credits": credits},
             )
             modules[code] = module
-        return annee, programme, modules
+        return annee, programme, semestre, modules
+
+    def _emploi_du_temps(self, comptes, semestre, modules, enseignant):
+        """Salles, series hebdomadaires et publication par le circuit reel P1."""
+        faculte = semestre.program.department.faculty
+        salles = {}
+        for code, nom, batiment, capacite, genre, maintenance in SALLES:
+            salle, cree = Room.objects.get_or_create(
+                code=code,
+                defaults={
+                    "name": nom,
+                    "building": batiment,
+                    "capacity": capacite,
+                    "kind": genre,
+                    "faculty": faculte,
+                },
+            )
+            if cree and maintenance:
+                # Etat pilotable ensuite par N2/N3 : fixe seulement a la creation.
+                salle.maintenance_start = semestre.start_date
+                salle.maintenance_reason = "Travaux de mise aux normes"
+                salle.save(update_fields=["maintenance_start", "maintenance_reason", "updated_at"])
+            salles[code] = salle
+
+        debut = semestre.start_date or semestre.academic_year.start_date
+        fin = semestre.end_date or semestre.academic_year.end_date
+
+        def series(definitions, statut_creation):
+            for code_module, genre, groupe, salle, jour, creneau in definitions:
+                heure_debut, heure_fin = CRENEAUX[creneau]
+                jour_courant = debut + timedelta(days=(jour - debut.weekday()) % 7)
+                while jour_courant <= fin:
+                    ScheduleSession.objects.get_or_create(
+                        module=modules[code_module],
+                        date=jour_courant,
+                        start_time=heure_debut,
+                        group_label=groupe,
+                        session_type=genre,
+                        defaults={
+                            "program": semestre.program,
+                            "semester": semestre,
+                            "academic_year": semestre.academic_year,
+                            "level": (semestre.number + 1) // 2,
+                            "end_time": heure_fin,
+                            "teacher": enseignant,
+                            "room": salles[salle],
+                            "status": statut_creation,
+                            "created_by": comptes["N1"],
+                            "updated_by": comptes["N1"],
+                        },
+                    )
+                    jour_courant += timedelta(weeks=1)
+
+        if ScheduleSession.objects.filter(module__in=modules.values()).exists():
+            # Emploi du temps deja present (relance, ou donnees reelles /
+            # importees) : rien n'est ajoute sans controle de conflits.
+            return
+        series(SERIES_PUBLIEES, StatutSeanceEdt.DRAFT)
+        publication = TimetablePublication.objects.filter(
+            semester=semestre, status=PublicationStatus.PENDING
+        ).first() or request_publication(
+            actor=comptes["N1"], semester=semestre, comment="Emploi du temps du semestre (demo)"
+        )
+        approve_publication(actor=comptes["N2"], publication=publication, reason="Valide (demo)")
+        series(SERIES_BROUILLON, StatutSeanceEdt.DRAFT)
 
     # -- Commande -----------------------------------------------------------
     @transaction.atomic
@@ -226,13 +306,14 @@ class Command(BaseCommand):
             for matricule, _prenom, _nom, _email, code, _staff in COMPTES
         }
 
-        annee, programme, modules = self._structure()
+        annee, programme, semestre, modules = self._structure()
         module = modules[MODULE_CODE]
         enseignant = comptes["A2"]
 
-        TeachingAssignment.objects.get_or_create(
-            teacher=enseignant, module=module, academic_year=annee
-        )
+        for code_module in ("GL301", "GL302", "GL303"):
+            TeachingAssignment.objects.get_or_create(
+                teacher=enseignant, module=modules[code_module], academic_year=annee
+            )
 
         # -- Groupes : Groupe 1 (GL301) et Groupe 2 (GL302) ----------------
         groupes = {}
@@ -259,72 +340,8 @@ class Command(BaseCommand):
             Enrollment.objects.get_or_create(etudiant=etudiant, groupe=groupe1)
         Enrollment.objects.get_or_create(etudiant=etudiant_g2, groupe=groupe2)
 
-        # -- M1 : emploi du temps ------------------------------------------
-        debut = annee.start_date
-        semestre_edt, _ = SemestreEDT.objects.get_or_create(
-            code="S1",
-            annee_universitaire=annee.label,
-            defaults={
-                "libelle": f"Semestre 1 — {annee.label}",
-                "date_debut": debut,
-                "date_fin": date(debut.year + 1, 1, 31),
-            },
-        )
-        creneaux = {}
-        for ordre, heure_debut, heure_fin in CRENEAUX:
-            creneau, _ = Creneau.objects.get_or_create(
-                ordre=ordre,
-                defaults={"heure_debut": heure_debut, "heure_fin": heure_fin},
-            )
-            creneaux[ordre] = creneau
-        salles = {}
-        for code, batiment, capacite, equipement, statut in SALLES:
-            salle, _ = Salle.objects.get_or_create(
-                code=code,
-                defaults={
-                    "batiment": batiment,
-                    "capacite": capacite,
-                    "equipement": equipement,
-                    "statut": statut,
-                },
-            )
-            # Le statut R13 reste pilotable : on ne l'ecrase qu'a la creation.
-            salles[code] = salle
-
-        emploi, _ = EmploiDuTemps.objects.get_or_create(
-            semestre=semestre_edt,
-            defaults={
-                "statut": StatutEmploiDuTemps.VALIDEE,
-                "valide_par": comptes["N1"],
-                "valide_le": timezone.now(),
-            },
-        )
-        if emploi.statut == StatutEmploiDuTemps.BROUILLON:
-            emploi.statut = StatutEmploiDuTemps.VALIDEE
-            emploi.valide_par = comptes["N1"]
-            emploi.valide_le = timezone.now()
-            emploi.save(update_fields=["statut", "valide_par", "valide_le", "updated_at"])
-
-        seances = (
-            (TypeSeance.CM, module, None, "AMPHI-B", 0, 1),
-            (TypeSeance.TD, module, groupe1, "S-204", 1, 2),
-            (TypeSeance.TP, module, groupe1, "LABO-3", 3, 3),
-            (TypeSeance.CM, modules["GL302"], None, "AMPHI-C", 2, 1),
-            (TypeSeance.TD, modules["GL302"], groupe2, "S-205", 4, 2),
-        )
-        for type_seance, module_seance, groupe, salle_code, jour, creneau_ordre in seances:
-            Seance.objects.get_or_create(
-                semestre=semestre_edt,
-                module=module_seance,
-                type=type_seance,
-                groupe=groupe,
-                enseignant=enseignant,
-                salle=salles[salle_code],
-                jour=jour,
-                creneau=creneaux[creneau_ordre],
-                date_ponctuelle=None,
-                defaults={"statut": StatutSeance.PUBLIEE, "created_by": comptes["N1"]},
-            )
+        # -- M1 : emploi du temps (module ``schedule``) ---------------------
+        self._emploi_du_temps(comptes, semestre, modules, enseignant)
 
         # -- M2 : feuille de presence + justificatif ------------------------
         roster = [
@@ -462,13 +479,16 @@ class Command(BaseCommand):
             f"  Faculte       : {Faculty.objects.count()} · departements : {Department.objects.count()}"
         )
         self.stdout.write(
-            f"  Modules       : {Module.objects.count()} · salles : {Salle.objects.count()}"
+            f"  Modules       : {Module.objects.count()} · salles : {Room.objects.count()}"
         )
         self.stdout.write(
             f"  Groupes       : {groupe1.nom} (GL301) et {groupe2.nom} (GL302)"
         )
         self.stdout.write(
-            f"  Emploi du temps : {Seance.objects.filter(semestre=semestre_edt).count()} seances"
+            "  Emploi du temps : "
+            f"{ScheduleSession.objects.filter(semester=semestre, status=StatutSeanceEdt.PUBLISHED).count()} seances "
+            "publiees, "
+            f"{ScheduleSession.objects.filter(semester=semestre, status=StatutSeanceEdt.DRAFT).count()} en brouillon"
         )
         self.stdout.write(f"  Presences     : {AttendanceSession.objects.count()} feuilles")
         self.stdout.write(f"  Ressources    : {Resource.objects.count()} ressources")

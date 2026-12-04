@@ -6,6 +6,9 @@ Regles :
 * l'enseignant doit etre affecte au module pour l'annee (``TeachingAssignment``) ;
 * la date doit tomber dans le semestre (ou, a defaut, dans l'annee academique) ;
 * aucun conflit enseignant / salle / groupe (409), verifie sous verrou ;
+* la salle doit etre active et hors maintenance a chaque date (409) ; sa ligne
+  est verrouillee pendant la reservation pour qu'une mise en maintenance
+  concurrente ne laisse passer aucune seance ;
 * un brouillon se modifie ou se supprime librement (N1/N2/N3 de la portee),
   sauf pendant sa validation ;
 * une seance publiee est verrouillee : seule une correction N2/N3 motivee la
@@ -35,7 +38,7 @@ from ..constants import (
     PublicationStatus,
     SessionStatus,
 )
-from ..models import ScheduleSession, TimetablePublication
+from ..models import Room, ScheduleSession, TimetablePublication
 from ..permissions import ensure_program_admin, has_program_role
 
 EDITABLE_FIELDS = (
@@ -98,9 +101,35 @@ def validate_teacher(teacher, module, academic_year) -> None:
         )
 
 
-def validate_room(room) -> None:
+def validate_room(room, days=()) -> Room:
+    """Salle active et hors maintenance a chaque date de ``days``.
+
+    Dans une transaction, la ligne de la salle est relue sous verrou
+    (``SELECT ... FOR UPDATE``) : une desactivation ou une mise en maintenance
+    concurrente (``schedule.rooms``) attend la fin de la reservation, puis voit
+    la seance creee et la refuse. Renvoie la salle relue.
+    """
+    if transaction.get_connection().in_atomic_block:
+        room = Room.objects.select_for_update().get(pk=room.pk)
     if not room.is_active:
         raise ValidationError({"room": ["Cette salle est desactivee."]})
+    blocked = sorted({day for day in days if day is not None and room.under_maintenance(day)})
+    if blocked:
+        until = f" jusqu'au {room.maintenance_end:%d/%m/%Y}" if room.maintenance_end else ""
+        reason = f" ({room.maintenance_reason})" if room.maintenance_reason else ""
+        raise ConflictError(
+            f"La salle {room.code} est en maintenance{until}{reason} : reservation refusee.",
+            details={
+                "room": room.code,
+                "maintenance": {
+                    "start": room.maintenance_start.isoformat(),
+                    "end": room.maintenance_end.isoformat() if room.maintenance_end else None,
+                    "reason": room.maintenance_reason,
+                },
+                "dates": [day.isoformat() for day in blocked],
+            },
+        )
+    return room
 
 
 def slot_of(session_like: dict) -> dict:
@@ -169,7 +198,6 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
     context = module_context(module)
     ensure_program_admin(actor, context["program"])
     validate_teacher(data["teacher"], module, context["academic_year"])
-    validate_room(data["room"])
 
     base = {**data, **context}
     base.pop("repeat_until", None)
@@ -191,6 +219,7 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
 
     series_id = uuid.uuid4() if len(days) > 1 else None
     with transaction.atomic():
+        validate_room(data["room"], days)  # serie : tout ou rien
         occurrences = [{**base, "date": day} for day in days]
         lock_slots(slot_of(item) for item in occurrences)
         conflicts = []
@@ -251,8 +280,9 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
             # Changer de parcours reviendrait a creer une autre seance.
             ensure_program_admin(actor, context["program"])
         validate_teacher(values["teacher"], values["module"], context["academic_year"])
-        validate_room(values["room"])
         validate_period(values["date"], values["start_time"], values["end_time"], context["semester"])
+        if values["room"].pk != session.room_id or values["date"] != session.date:
+            validate_room(values["room"], [values["date"]])
 
         moved = any(getattr(session, field) != values[field] for field in PLACEMENT_FIELDS)
         if moved and attendance_sheet_exists(session):

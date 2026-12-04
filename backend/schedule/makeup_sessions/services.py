@@ -61,8 +61,7 @@ def create_makeup(*, actor, original: ScheduleSession, data: dict, request=None)
             raise ValidationError({"date": ["Un rattrapage ne peut pas etre programme dans le passe."]})
         context = module_context(original.module)
         validate_period(day, start, end, context["semester"])
-        room = data.get("room") or original.room
-        validate_room(room)
+        room = validate_room(data.get("room") or original.room, [day])
         teacher = original.teacher
         if is_admin and data.get("teacher") is not None:
             teacher = data["teacher"]
@@ -145,6 +144,7 @@ def decide_makeup(*, actor, makeup: ScheduleSession, approve: bool, reason: str 
                 "academic_year": makeup.academic_year,
                 "group_label": makeup.group_label,
             }
+            validate_room(makeup.room, [makeup.date])
             lock_slots([slot_of(candidate)])
             raise_if_conflicts(conflicts_for(candidate, exclude_ids=[makeup.pk]))
             makeup.status = SessionStatus.PUBLISHED

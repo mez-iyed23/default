@@ -12,7 +12,7 @@ import {
   marquerGroupe,
   ouvrirSession,
 } from "../../services/attendanceApi";
-import { listerModulesEdt } from "../../services/timetableApi";
+import { listerModules } from "../../services/referentielApi";
 
 const STATUTS = [
   { code: "PRESENT", label: "Présent", icone: Check },
@@ -48,7 +48,7 @@ export default function AttendancePage() {
     try {
       const [liste, listeModules] = await Promise.all([
         listerSessions(),
-        listerModulesEdt().catch(() => []),
+        listerModules().catch(() => []),
       ]);
       const normalisees = Array.isArray(liste) ? liste : [];
       const mods = Array.isArray(listeModules) ? listeModules : [];

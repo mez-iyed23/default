@@ -209,6 +209,10 @@ export function normaliserUtilisateur(profil = {}) {
     "Utilisateur";
 
   return {
+    // Identifiant P1 : les pages M1 s'en servent pour reconnaitre « mes »
+    // seances et demandes (le serveur reste seul juge des droits).
+    id: source.id ?? null,
+    is_superuser: Boolean(source.is_superuser),
     matricule: String(source.matricule ?? source.username ?? source.id ?? "—"),
     full_name: nomComplet,
     email: source.email ?? "",

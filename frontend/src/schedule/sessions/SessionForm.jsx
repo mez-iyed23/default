@@ -124,7 +124,8 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
         exclude_session: session?.id,
       })
       .then((data) => {
-        if (!cancelled) setFreeRooms(new Set(data.results.filter((item) => item.available).map((item) => item.room.id)));
+        // Etat par salle : libre, occupee ou indisponible (maintenance, desactivee) avec son motif.
+        if (!cancelled) setFreeRooms(new Map(data.results.map((item) => [item.room.id, item])));
       })
       .catch(() => !cancelled && setFreeRooms(null));
     return () => {
@@ -256,10 +257,12 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
           <select value={form.room} onChange={update("room")} required>
             <option value="">Choisir...</option>
             {rooms.map((room) => {
-              const free = !freeRooms || freeRooms.has(room.id) || String(room.id) === String(session?.room);
+              const state = freeRooms?.get(room.id);
+              const free = !freeRooms || state?.available || String(room.id) === String(session?.room);
+              const busyLabel = state?.reason ? ` - ${state.reason.replace(/\.$/, "")}` : " - occupee";
               return (
                 <option key={room.id} value={room.id}>
-                  {room.code} - {room.name} ({room.capacity} pl.){freeRooms ? (free ? " - libre" : " - occupee") : ""}
+                  {room.code} - {room.name} ({room.capacity} pl.){freeRooms ? (free ? " - libre" : busyLabel) : ""}
                 </option>
               );
             })}

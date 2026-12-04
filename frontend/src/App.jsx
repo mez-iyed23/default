@@ -5,7 +5,6 @@ import { AuthProvider } from "./context/AuthContext";
 import MainLayout from "./layouts/MainLayout";
 import DashboardPage from "./pages/DashboardPage";
 import DesignSystemPage from "./pages/DesignSystemPage";
-import EmploiDuTempsPage from "./pages/EmploiDuTempsPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import ResourcesPage from "./pages/ResourcesPage";
@@ -17,6 +16,7 @@ import AttendanceScanPage from "./pages/attendance/AttendanceScanPage";
 import ExclusionsPage from "./pages/attendance/ExclusionsPage";
 import JustificationsPage from "./pages/attendance/JustificationsPage";
 import JustificationsReviewPage from "./pages/attendance/JustificationsReviewPage";
+import { PlanningRoute, RoomsRoute, SCHEDULE_ROUTES, TimetableRoute } from "./schedule/ScheduleSpace";
 
 const TOUS_LES_ROLES = ["A1", "A2", "A3", "N1", "N2", "N3"];
 
@@ -36,8 +36,21 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
 
-            {/* M1 — emploi du temps */}
-            <Route path="emploi-du-temps" element={<EmploiDuTempsPage />} />
+            {/* M1 — emploi du temps (module unique /api/v1/schedule/) */}
+            {[TimetableRoute, PlanningRoute, RoomsRoute].map((Page, index) => {
+              const route = SCHEDULE_ROUTES[index];
+              return (
+                <Route
+                  key={route.to}
+                  path={route.to.slice(1)}
+                  element={
+                    <RoleGuard roles={route.roles}>
+                      <Page />
+                    </RoleGuard>
+                  }
+                />
+              );
+            })}
 
             {/* M2 — présences (routes convenues) */}
             <Route

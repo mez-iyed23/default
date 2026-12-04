@@ -1,19 +1,14 @@
 /**
  * Client HTTP du module M1 - emploi du temps (``/api/v1/schedule``).
  *
- * Reutilise le transport partage (jeton DRF, CSRF, format d'erreur P1) ; un
- * 401 renvoie au formulaire de connexion comme pour les autres modules.
+ * Passe par le client partage de la coquille (``services/api.js`` : base
+ * ``VITE_API_BASE_URL``, jeton DRF ou session + CSRF, enveloppe d'erreur P1) :
+ * une erreur porte ``status``, ``message`` et ``payload`` (corps P1 complet,
+ * ex. ``payload.error.details.conflicts`` pour un 409).
  */
-import { apiRequest, UNAUTHORIZED_EVENT } from "../../attendance/services/api";
+import { request } from "../../services/api";
 
-async function call(path, options) {
-  try {
-    return await apiRequest(path, options);
-  } catch (error) {
-    if (error.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    throw error;
-  }
-}
+const call = (path, options) => request(path, options);
 
 const qs = (params = {}) => {
   const clean = Object.fromEntries(
