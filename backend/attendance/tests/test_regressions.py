@@ -192,7 +192,10 @@ class JustificationRaceTests(BaseAttendanceTest):
         response = self.client.get(f"{API}/justifications/{justification.pk}/document/")
         self.assertEqual(response.status_code, 200)
         self.assertIn("attachment", response["Content-Disposition"])
-        response.close()
+        # Lire le flux jusqu'au bout : le client de test ferme alors le fichier
+        # sans emettre request_finished, qui fermerait la connexion de test
+        # (visible sous PostgreSQL, pas avec la base SQLite en memoire).
+        self.assertTrue(b"".join(response.streaming_content))
 
 
 class ExclusionIntegrityTests(BaseAttendanceTest):
@@ -316,3 +319,32 @@ class QrTokenConsistencyTests(BaseAttendanceTest):
         session_part, slot, signature = token.split(".")
         self.assertEqual(slot, "100")
         self.assertEqual(signature, qr_module._signature(session.qr_secret, session.pk, 100))
+
+
+class CounterLockTests(BaseAttendanceTest):
+    """Le recalcul verrouille la ligne compteur avant de lire les enregistrements.
+
+    La course elle-meme (deux clotures simultanees du meme module) n'est
+    reproductible qu'avec PostgreSQL ; ces tests couvrent le chemin de
+    creation/verrouillage et le resultat du recalcul.
+    """
+
+    def test_recalculate_creates_and_fills_missing_counter(self):
+        from attendance.services import counters as counter_service
+
+        self.absences_for(self.student1, 2)
+        AbsenceCounter.objects.filter(student=self.student1).delete()
+        counter = counter_service.recalculate(self.student1.pk, self.module.pk)
+        self.assertEqual(
+            (counter.total_sessions, counter.unjustified_count, counter.program_id),
+            (2, 2, self.program.pk),
+        )
+        self.assertEqual(AbsenceCounter.objects.filter(student=self.student1).count(), 1)
+
+    def test_recalculate_without_records_keeps_a_single_zero_counter(self):
+        from attendance.services import counters as counter_service
+
+        counter = counter_service.recalculate(self.student1.pk, self.module.pk)
+        again = counter_service.recalculate(self.student1.pk, self.module.pk)
+        self.assertEqual(counter.pk, again.pk)
+        self.assertEqual((again.total_sessions, again.unjustified_count), (0, 0))
