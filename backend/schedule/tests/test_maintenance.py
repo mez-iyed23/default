@@ -43,7 +43,7 @@ class RoomMaintenanceTests(ScheduleTestCase):
     def test_room_is_bookable_outside_the_maintenance_period(self):
         self.set_maintenance(self.room, self.monday + timedelta(days=1), self.monday + timedelta(days=3))
         self.create()  # lundi : avant la maintenance
-        self.create(date=(self.monday + timedelta(days=4)).isoformat())  # vendredi : apres
+        self.create(date=self.next_week.isoformat())  # lundi suivant : apres
 
     def test_open_ended_maintenance_blocks_every_later_date(self):
         self.set_maintenance(self.room, self.monday)

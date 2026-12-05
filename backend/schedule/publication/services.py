@@ -25,11 +25,58 @@ from workflows.models import WorkflowRequest
 from workflows.services import approve_request, cancel_request, reject_request, submit_request
 
 from .. import events
-from ..constants import CORRECTION_ROLES, PublicationStatus, SessionStatus
+from ..conflict_detection.services import lock_slots, raise_if_conflicts
+from ..constants import (
+    ADMIN_ROLES,
+    PUBLICATION_APPROVER_ROLES,
+    PublicationStatus,
+    SessionStatus,
+)
 from ..models import ScheduleSession, TimetablePublication
 from ..permissions import ensure_program_admin
+from ..sessions.services import conflicts_for, slot_of
 
 TARGET_TYPE = "schedule.timetablepublication"
+
+
+def _slot(session: ScheduleSession) -> dict:
+    return slot_of(
+        {
+            "date": session.date,
+            "teacher": session.teacher,
+            "room": session.room,
+            "program": session.program,
+            "level": session.level,
+            "academic_year": session.academic_year,
+        }
+    )
+
+
+def _blocking_conflicts(sessions) -> list[dict]:
+    """E-05 : conflits bloquants d'un lot de brouillons prêt à être publié.
+
+    Chaque séance est contrôlée contre les autres séances occupantes (et les
+    EMD) : un conflit enseignant, salle, groupe, capacité ou type de salle
+    empêche la publication.
+    """
+    conflits: list[dict] = []
+    for session in sessions:
+        for conflit in conflicts_for(
+            {
+                "date": session.date,
+                "start_time": session.start_time,
+                "end_time": session.end_time,
+                "teacher": session.teacher,
+                "room": session.room,
+                "program": session.program,
+                "level": session.level,
+                "academic_year": session.academic_year,
+                "group_label": session.group_label,
+            },
+            exclude_ids=[session.pk],
+        ):
+            conflits.append({**conflit, "session_id_controlee": session.pk})
+    return conflits
 
 
 def request_publication(*, actor, semester, comment: str = "", request=None) -> TimetablePublication:
@@ -39,11 +86,16 @@ def request_publication(*, actor, semester, comment: str = "", request=None) -> 
         drafts = list(
             ScheduleSession.objects.select_for_update()
             .filter(semester=semester, status=SessionStatus.DRAFT)
+            .select_related("teacher", "room", "program", "academic_year")
             .order_by("date", "start_time")
-            .values_list("pk", flat=True)
         )
         if not drafts:
             raise ValidationError({"semester": ["Aucune seance en brouillon a publier pour ce semestre."]})
+        # E-05 : la publication est impossible tant qu'un conflit bloquant
+        # subsiste. Premier contrôle ici pour échouer tôt et afficher le
+        # rapport avant même la demande de validation ; le second contrôle,
+        # autoritaire, a lieu juste avant la publication (voir ``_publish``).
+        raise_if_conflicts(_blocking_conflicts(drafts))
         if TimetablePublication.objects.filter(semester=semester, status=PublicationStatus.PENDING).exists():
             raise ConflictError("Une demande de publication est deja en attente pour ce semestre.")
         try:
@@ -51,7 +103,7 @@ def request_publication(*, actor, semester, comment: str = "", request=None) -> 
                 publication = TimetablePublication.objects.create(
                     semester=semester,
                     program=program,
-                    session_ids=drafts,
+                    session_ids=[session.pk for session in drafts],
                     comment=(comment or "").strip()[:255],
                     requested_by=actor,
                 )
@@ -79,8 +131,55 @@ def request_publication(*, actor, semester, comment: str = "", request=None) -> 
     return publication
 
 
+def publish_timetable(*, actor, semester, comment: str = "", request=None) -> TimetablePublication:
+    """Publication directe par un responsable (CDC §3 / §9 étape 4).
+
+    Le CDC attribue la publication au chef de département (« N1 construit et
+    publie l'EDT ») : N1 publie son département en une action, sans exiger une
+    validation N2 qui n'existe nulle part dans le cahier des charges. La
+    portée reste celle de ``ensure_program_admin`` (un N1 d'un autre
+    département est refusé) et la revalidation E-05 a lieu dans ``_publish``.
+    """
+    program = semester.program
+    ensure_program_admin(actor, program, ADMIN_ROLES)
+    with transaction.atomic():
+        drafts = list(
+            ScheduleSession.objects.select_for_update()
+            .filter(semester=semester, status=SessionStatus.DRAFT)
+            .select_related("teacher", "room", "program", "academic_year")
+            .order_by("date", "start_time")
+        )
+        if not drafts:
+            raise ValidationError(
+                {"semester": ["Aucune seance en brouillon a publier pour ce semestre."]}
+            )
+        if TimetablePublication.objects.filter(
+            semester=semester, status=PublicationStatus.PENDING
+        ).exists():
+            raise ConflictError("Une demande de publication est deja en attente pour ce semestre.")
+        publication = TimetablePublication.objects.create(
+            semester=semester,
+            program=program,
+            session_ids=[session.pk for session in drafts],
+            comment=(comment or "").strip()[:255],
+            requested_by=actor,
+            decided_by=actor,
+            decided_at=timezone.now(),
+            decision_reason="Publication directe (N1/N2/N3)",
+        )
+        _publish(publication)
+        events.audit(
+            "publication_direct",
+            actor=actor,
+            target=publication,
+            after={"semester_id": semester.pk, "published": publication.published_count},
+            request=request,
+        )
+    return publication
+
+
 def _ensure_decider(actor, publication: TimetablePublication) -> None:
-    ensure_program_admin(actor, publication.program, CORRECTION_ROLES)
+    ensure_program_admin(actor, publication.program, PUBLICATION_APPROVER_ROLES)
 
 
 def approve_publication(*, actor, publication: TimetablePublication, reason: str = "", request=None):
@@ -164,8 +263,15 @@ def _publish(publication: TimetablePublication) -> None:
     sessions = list(
         ScheduleSession.objects.select_for_update(of=("self",))
         .filter(pk__in=publication.session_ids or [], semester=publication.semester, status=SessionStatus.DRAFT)
-        .select_related("module", "room", "teacher")
+        .select_related("module", "room", "teacher", "program", "academic_year")
     )
+    # E-05 / E-08 : revalidation finale, dans la transaction de publication.
+    # Un contrôle réussi à la demande ne vaut plus après un délai : un autre
+    # responsable a pu créer ou déplacer une séance entre-temps. Les verrous
+    # consultatifs portent sur les ressources (enseignant, salle, groupe,
+    # date) et sont pris dans un ordre stable pour éviter les interblocages.
+    lock_slots([_slot(session) for session in sessions])
+    raise_if_conflicts(_blocking_conflicts(sessions))
     ScheduleSession.objects.filter(pk__in=[s.pk for s in sessions]).update(
         status=SessionStatus.PUBLISHED, published_at=now, updated_at=now
     )

@@ -9,7 +9,8 @@ import { m2MockService } from "../mocks/p2MockData";
 import { api, getApiBaseUrl, getToken } from "./api";
 import { cacheGet, cacheSet } from "./offlineCache";
 
-const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
+/** `false` par défaut : aucune erreur d'API n'est masquée par des données fictives. */
+const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "false")
   .trim()
   .toLowerCase();
 const MODE_DEMO_AUTORISE = MODE_DEMO !== "false";
@@ -212,6 +213,22 @@ export function mesAlertes() {
     () => api.get("/presences/alerts/"),
     () => m2MockService.mesAlertes(),
   );
+}
+
+/** TB-01 : compteurs d'absences du perimetre (N1/N2/N3), filtrables. */
+export function listerCompteurs(params = {}) {
+  return api.get("/presences/counters/", { query: params });
+}
+
+/* --- Reglage N1 du comptage des absences (RG-11 / RG-12) ------------------ */
+/* Pas de repli demo : un reglage de seuil ne peut pas etre simule. */
+
+export function lirePolitiqueAbsences(moduleId) {
+  return api.get(`/presences/modules/${moduleId}/absence-policy/`);
+}
+
+export function majPolitiqueAbsences(moduleId, corps) {
+  return api.put(`/presences/modules/${moduleId}/absence-policy/`, corps);
 }
 
 /* --- Rapports, Exclusions & PROGRES (B1 / B2 / B3) ------------------------ */

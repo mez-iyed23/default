@@ -364,7 +364,7 @@ export default function DashboardPage() {
                 <table className="w-full table-fixed text-left text-xs">
                   <caption className="sr-only">Séances du {JOURS[jourIndex]}</caption>
                   <thead>
-                    <tr className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    <tr className="text-[10px] font-semibold tracking-wide text-slate-500">
                       <th className="w-[22%] px-1.5 py-2 sm:px-2">Créneau</th>
                       <th className="w-[14%] px-1.5 py-2 sm:px-2">Salle</th>
                       <th className="w-[28%] px-1.5 py-2 sm:px-2">Module</th>
@@ -439,7 +439,7 @@ export default function DashboardPage() {
               <ul className="divide-y divide-hairline">
                 {notifications.slice(0, 6).map((notification) => (
                   <li key={notification.id} className="px-3 py-3 sm:px-4">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-brand-700">
+                    <p className="text-[10px] font-semibold tracking-wide text-brand-700">
                       {CATEGORIE[notification.category] || notification.category || "Information"}
                     </p>
                     <h3 className="mt-1 text-xs font-semibold leading-snug text-ink">

@@ -4,7 +4,12 @@ import { NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import TimetablePage from "./pages/TimetablePage";
 import ScheduleAdminPage from "./pages/ScheduleAdminPage";
+import ExamsPage from "./exams/ExamsPage";
 import RoomsPage from "./rooms/RoomsPage";
+import TeacherAbsencesPage from "./pages/TeacherAbsencesPage";
+import ReportsPage from "./reports/ReportsPage";
+import DepartmentSettingsPage from "./pages/DepartmentSettingsPage";
+import DebtChoicesPage from "./pages/DebtChoicesPage";
 import { SCHEDULE_ROUTES, scheduleRoutesFor } from "./routes.js";
 import "./schedule.css";
 
@@ -80,11 +85,55 @@ export function PlanningRoute() {
   );
 }
 
+export function ExamsRoute() {
+  const profile = useScheduleProfile();
+  return (
+    <Space title="Examens (EMD)">
+      <ExamsPage profile={profile} />
+    </Space>
+  );
+}
+
 export function RoomsRoute() {
   const profile = useScheduleProfile();
   return (
     <Space title="Salles">
       <RoomsPage profile={profile} />
+    </Space>
+  );
+}
+
+export function TeacherAbsencesRoute() {
+  const profile = useScheduleProfile();
+  return (
+    <Space title="Absences enseignants">
+      <TeacherAbsencesPage profile={profile} />
+    </Space>
+  );
+}
+
+export function ReportsRoute() {
+  const profile = useScheduleProfile();
+  return (
+    <Space title="Rapports et editions">
+      <ReportsPage profile={profile} />
+    </Space>
+  );
+}
+
+export function DepartmentSettingsRoute() {
+  const profile = useScheduleProfile();
+  return (
+    <Space title="Parametrage du departement">
+      <DepartmentSettingsPage profile={profile} />
+    </Space>
+  );
+}
+
+export function DebtChoicesRoute() {
+  return (
+    <Space title="Mes modules en dette">
+      <DebtChoicesPage />
     </Space>
   );
 }

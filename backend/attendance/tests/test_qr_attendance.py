@@ -28,18 +28,30 @@ class QrAttendanceTests(BaseAttendanceTest):
         response = self.start_qr(session_id)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn("token", response.data)
-        self.assertEqual(response.data["rotation_seconds"], 10)
+        self.assertEqual(response.data["rotation_seconds"], 20)
         self.assertGreaterEqual(response.data["expires_in"], 1)
         self.assertEqual(response.data["registered"], 0)
         self.assertIsNotNone(response.data["svg"])
         self.assertIn("<svg", response.data["svg"])
 
-    def test_token_rotates_every_ten_seconds(self):
+    def test_token_rotates_every_twenty_seconds(self):
+        """RG-10 : le jeton QR tourne toutes les 20 secondes."""
+        from django.utils import timezone
+
         session_id = self.open_session()
         self.start_qr(session_id)
         session = self.session_model(session_id)
-        current = qr_module.token_state(session)["token"]
-        later = qr_module.token_state(session, now=self.now_offset(10))["token"]
+        seconds = qr_module.rotation_seconds()
+        self.assertEqual(seconds, 20)
+        # Creneau aligne : le test ne depend pas de l'heure de passage.
+        moment = timezone.now().replace(microsecond=0)
+        aligned = moment - timedelta(seconds=int(moment.timestamp()) % seconds)
+        current = qr_module.token_state(session, now=aligned)["token"]
+        same_window = qr_module.token_state(
+            session, now=aligned + timedelta(seconds=seconds - 1)
+        )["token"]
+        later = qr_module.token_state(session, now=aligned + timedelta(seconds=seconds))["token"]
+        self.assertEqual(current, same_window)
         self.assertNotEqual(current, later)
         self.assertTrue(qr_module.verify_token(session, current)[0])
 

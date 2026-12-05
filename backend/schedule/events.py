@@ -12,12 +12,15 @@ import logging
 from typing import Any, Iterable
 
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
 from academic_structure.models import StudentEnrollment
 from audit.services import log_event
 from notifications.models import Notification
 from notifications.services import notify
 
+from .constants import ADMIN_ROLES
 from .models import ScheduleSession
 
 logger = logging.getLogger("r2.schedule")
@@ -106,6 +109,44 @@ def notify_session_audience(
             target_type="schedule.schedulesession",
             target_id=str(session.pk),
             payload={"session_id": session.pk, "date": session.date.isoformat()},
+            dedup_key=f"schedule-{dedup}"[:120],
+        )
+    return len(recipients)
+
+
+def program_admins(program, codes=ADMIN_ROLES) -> list:
+    """Responsables (N1/N2/N3) dont la portee couvre le parcours."""
+    from authorization.models import UserRole
+
+    grants = UserRole.objects.filter(
+        is_active=True, role__code__in=tuple(codes)
+    ).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    ).select_related("user", "program", "department", "faculty")
+    department = program.department
+    recipients = {}
+    for grant in grants:
+        covered = (
+            grant.program_id in (None, program.pk)
+            and grant.department_id in (None, department.pk)
+            and grant.faculty_id in (None, department.faculty_id)
+        )
+        if covered and grant.user.is_active:
+            recipients.setdefault(grant.user_id, grant.user)
+    return list(recipients.values())
+
+
+def notify_program_admins(program, *, title: str, message: str, dedup: str, target=None, level=Notification.Level.WARNING) -> int:
+    recipients = program_admins(program)
+    for user in recipients:
+        notify(
+            recipient=user,
+            category=Notification.Category.ACADEMIQUE,
+            level=level,
+            title=title,
+            message=message,
+            target_type=target._meta.label_lower if target is not None else "",
+            target_id=str(target.pk) if target is not None else "",
             dedup_key=f"schedule-{dedup}"[:120],
         )
     return len(recipients)

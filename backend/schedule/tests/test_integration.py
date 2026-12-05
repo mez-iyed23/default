@@ -1,13 +1,40 @@
 """Integration M1 <-> P1 (workflows, notifications, R13) et M1 <-> P3 (presences)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from datetime import date, datetime, time, timedelta
+from unittest.mock import patch
+
 from attendance.models import AttendanceSession
+from django.utils import timezone
 from integrations.models import IntegrationLog
 from schedule.models import ScheduleSession
 
 from .base import API, ScheduleTestCase
 
 ATTENDANCE = "/api/v1/attendance"
+
+
+@contextmanager
+def frozen_now(moment):
+    """Fige ``timezone.now`` : RG-09 borne l'ouverture a l'heure de la seance."""
+    with patch("django.utils.timezone.now", return_value=moment):
+        yield
+
+
+def session_start(session: dict):
+    """Debut planifie (aware) de la seance serialisee."""
+    day = date.fromisoformat(str(session["session_date"]))
+    clock = time.fromisoformat(str(session["start_time"]))
+    return timezone.make_aware(
+        datetime.combine(day, clock), timezone.get_current_timezone()
+    )
+
+
+def p3_open(client, session: dict):
+    """Ouvre la feuille P3 a l'heure de la seance (fenetre RG-09)."""
+    with frozen_now(session_start(session)):
+        return client.post(f"{ATTENDANCE}/sessions/", p3_payload(session), format="json")
 
 
 def p3_payload(session: dict) -> dict:
@@ -30,8 +57,8 @@ class AttendanceIntegrationTests(ScheduleTestCase):
         self.session_id = self.published_id(group_label="", session_type="TD")
         self.session = self.as_user(self.teacher).get(f"{API}/sessions/{self.session_id}/").data
 
-    def open_sheet(self, user=None):
-        return self.as_user(user or self.teacher).post(f"{ATTENDANCE}/sessions/", p3_payload(self.session), format="json")
+    def open_sheet(self, session=None, user=None):
+        return p3_open(self.as_user(user or self.teacher), session or self.session)
 
     def test_p3_sheet_opens_from_the_timetable_session(self):
         response = self.open_sheet()
@@ -51,10 +78,52 @@ class AttendanceIntegrationTests(ScheduleTestCase):
                                room=self.room2.pk, start_time="10:00", end_time="11:00")
         first = self.as_user(self.teacher).get(f"{API}/sessions/{g1}/").data
         second = self.as_user(self.teacher2).get(f"{API}/sessions/{g2}/").data
-        a = self.as_user(self.teacher).post(f"{ATTENDANCE}/sessions/", p3_payload(first), format="json")
-        b = self.as_user(self.teacher2).post(f"{ATTENDANCE}/sessions/", p3_payload(second), format="json")
+        a = self.open_sheet(first, user=self.teacher)
+        b = self.open_sheet(second, user=self.teacher2)
         self.assertEqual((a.status_code, b.status_code), (201, 201), (a.data, b.data))
         self.assertNotEqual(a.data["id"], b.data["id"])
+
+    def test_linked_timetable_start_governs_the_window_not_the_free_text_slot(self):
+        """RG-09 : l'horaire M1 fait foi, meme si le creneau transmis est libre."""
+        payload = dict(p3_payload(self.session), slot="ATELIER")
+        start = session_start(self.session)
+        with frozen_now(start - timedelta(minutes=1)):
+            early = self.as_user(self.teacher).post(
+                f"{ATTENDANCE}/sessions/", payload, format="json"
+            )
+        self.assertEqual(early.status_code, 409, early.data)
+        self.assertFalse(AttendanceSession.objects.exists())
+
+        with frozen_now(start):
+            opened = self.as_user(self.teacher).post(
+                f"{ATTENDANCE}/sessions/", payload, format="json"
+            )
+        self.assertEqual(opened.status_code, 201, opened.data)
+        sheet = AttendanceSession.objects.get(pk=opened.data["id"])
+        self.assertEqual(sheet.timetable_session_id, self.session_id)
+        self.assertEqual(sheet.slot, "ATELIER")
+
+    def test_linked_sheet_scan_stops_fifteen_minutes_after_the_timetable_start(self):
+        """RG-09 : le scan d'une feuille liee suit l'horaire M1, bornee a +15 min."""
+        opened = self.open_sheet()
+        self.assertEqual(opened.status_code, 201, opened.data)
+        session_id = opened.data["id"]
+        start = session_start(self.session)
+        with frozen_now(start):
+            started = self.as_user(self.teacher).post(
+                f"{ATTENDANCE}/sessions/{session_id}/qr/start/", {}, format="json"
+            )
+            self.assertEqual(started.status_code, 200, started.data)
+        moment = start + timedelta(minutes=15, seconds=1)
+        with frozen_now(moment):
+            token = self.as_user(self.teacher).get(
+                f"{ATTENDANCE}/sessions/{session_id}/qr/"
+            ).data["token"]
+            response = self.as_user(self.student1).post(
+                f"{ATTENDANCE}/qr/scan/", {"token": token}, format="json"
+            )
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertIn("15 minutes", str(response.data))
 
     def test_session_with_attendance_sheet_cannot_be_cancelled_or_moved(self):
         self.assertEqual(self.open_sheet().status_code, 201)

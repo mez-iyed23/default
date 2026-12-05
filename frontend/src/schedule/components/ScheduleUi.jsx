@@ -88,42 +88,94 @@ export function conflictsOf(error) {
   return error?.status === 409 ? error.payload?.error?.details?.conflicts || [] : [];
 }
 
+/** RG-08 : avertissements non bloquants (charge quotidienne, ...). */
+export function WarningList({ warnings }) {
+  if (!warnings?.length) return null;
+  return (
+    <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+      <p className="font-medium">Avertissements (la seance reste enregistrable) :</p>
+      <ul className="mt-1 list-disc space-y-1 ps-5">
+        {warnings.map((warning) => (
+          <li key={warning.code}>{warning.message}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** CDC M1 : solutions de resolution proposees et justifiees par le serveur. */
+export function SuggestionList({ suggestions, onApply }) {
+  if (!suggestions?.length) return null;
+  return (
+    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+      <p className="font-medium">Solutions possibles (verifiees par le serveur) :</p>
+      <ul className="mt-1 space-y-2">
+        {suggestions.map((item, index) => (
+          <li key={`${item.kind}-${item.date}-${item.start_time}-${item.room_id}-${index}`}>
+            <p>{item.reason}</p>
+            {onApply ? (
+              <button type="button" className="btn-secondary btn-small mt-1" onClick={() => onApply(item)}>
+                Appliquer cette solution
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * Carte de seance du systeme monochrome : l'encre, le charbon et les gris
+ * portent la hierarchie (horaire, module, groupe/salle/enseignant, statut) ;
+ * la couleur reste reservee au statut et aux conflits.
+ */
 export function SessionCard({ session, actions }) {
   const cancelled = session.status === "CANCELLED";
+  const type = (session.session_type || "CM").toUpperCase();
   return (
     <article
-      className={`schedule-card schedule-card--${(session.session_type || "cm").toLowerCase()} ${
-        cancelled ? "is-cancelled" : ""
-      }`}
+      className={`schedule-card schedule-card--${type.toLowerCase()} ${cancelled ? "is-cancelled" : ""}`}
+      data-status={session.status}
     >
-      <div className="flex items-center justify-between gap-2">
-        <strong className="text-sm">
+      <div className="schedule-card__top">
+        <span className="schedule-card__time">
           {session.start_time} - {session.end_time}
-        </strong>
-        <span className="text-xs font-medium">{session.session_type}</span>
+        </span>
+        <span className="schedule-card__type">{type}</span>
       </div>
-      <p className="text-sm font-medium">
-        {session.is_makeup ? "Rattrapage - " : ""}
+      <p className="schedule-card__title">
+        {session.is_makeup ? <span className="schedule-card__flag">Rattrapage</span> : null}
         {session.module_name}
       </p>
-      <p className="text-xs text-slate-600">
-        Salle {session.room_code} - {session.teacher_name}
-      </p>
-      <p className="text-xs text-slate-500">{session.group}</p>
-      <div className="mt-1 flex flex-wrap items-center gap-1">
+      <dl className="schedule-card__meta">
+        <div>
+          <dt>Salle</dt>
+          <dd>{session.room_code || "-"}</dd>
+        </div>
+        <div>
+          <dt>Groupe</dt>
+          <dd>{session.group || "-"}</dd>
+        </div>
+        <div className="is-wide">
+          <dt>Enseignant</dt>
+          <dd>{session.teacher_name || "-"}</dd>
+        </div>
+      </dl>
+      <div className="schedule-card__footer">
         <ScheduleStatus status={session.status} />
-        {session.is_locked ? <span className="text-xs text-slate-500">Verrouillee</span> : null}
+        {session.is_locked ? <span className="schedule-card__lock">Verrouillee</span> : null}
       </div>
       {cancelled && session.cancellation_reason ? (
-        <p className="text-xs text-rose-700">Motif : {session.cancellation_reason}</p>
+        <p className="schedule-card__note is-danger">Motif : {session.cancellation_reason}</p>
       ) : null}
       {cancelled && session.active_makeup_id ? (
-        <p className="text-xs text-slate-500">Rattrapage programme ou demande.</p>
+        <p className="schedule-card__note">Rattrapage programme ou demande.</p>
       ) : null}
       {session.is_makeup && session.original ? (
-        <p className="text-xs text-slate-500">Remplace la seance du {formatDate(session.original.date)}</p>
+        <p className="schedule-card__note">Remplace la seance du {formatDate(session.original.date)}</p>
       ) : null}
-      {actions ? <div className="mt-2 flex flex-wrap gap-1">{actions}</div> : null}
+      {actions ? <div className="schedule-card__actions">{actions}</div> : null}
     </article>
   );
 }

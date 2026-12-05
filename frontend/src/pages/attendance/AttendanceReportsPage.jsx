@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Download, Eye, Lock, RefreshCw, Send, X } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
+import AbsencePolicyCard from "../../components/attendance/AbsencePolicyCard";
 import { Alert, Button, Card, DataTable, Modal, StatusBadge } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import { formatDateHeure } from "../../components/resources/format";
 import {
   deciderRapportItem,
+  listerCompteurs,
   rapportPresences,
   statutProgres,
   synchroniserProgres,
@@ -24,6 +26,7 @@ export default function AttendanceReportsPage() {
   const { activeRole } = useAuth();
   const peutDecider = activeRole === "N1";
   const peutSyncProgres = ["N1", "N2", "N3"].includes(activeRole);
+  const peutVoirTB01 = ["N1", "N2", "N3"].includes(activeRole);
 
   const [filtres, setFiltres] = useState({
     module_id: "",
@@ -32,6 +35,7 @@ export default function AttendanceReportsPage() {
     date_to: "",
   });
   const [rapport, setRapport] = useState(null);
+  const [depasses, setDepasses] = useState([]);
   const [progres, setProgres] = useState(null);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState(null);
@@ -56,19 +60,24 @@ export default function AttendanceReportsPage() {
     setChargement(true);
     setErreur(null);
     try {
-      const [donnees, etatProgres] = await Promise.all([
+      const [donnees, etatProgres, compteurs] = await Promise.all([
         rapportPresences(params),
         peutSyncProgres ? statutProgres().catch(() => null) : Promise.resolve(null),
+        peutVoirTB01
+          ? listerCompteurs(filtres.module_id ? { module_id: filtres.module_id } : {}).catch(() => [])
+          : Promise.resolve([]),
       ]);
       setRapport(donnees);
       setProgres(etatProgres);
+      setDepasses((compteurs || []).filter((item) => item.threshold_reached));
     } catch (error) {
       setErreur(error?.message ?? "Rapports indisponibles.");
       setRapport(null);
+      setDepasses([]);
     } finally {
       setChargement(false);
     }
-  }, [params, peutSyncProgres, activeRole]);
+  }, [params, filtres.module_id, peutSyncProgres, peutVoirTB01]);
 
   useEffect(() => {
     charger();
@@ -170,6 +179,28 @@ export default function AttendanceReportsPage() {
       header: "Taux",
       align: "right",
       render: (r) => <span className="font-semibold tabular-nums">{r.attendance_rate} %</span>,
+    },
+  ];
+
+  const colonnesDepasses = [
+    {
+      key: "student_name",
+      header: "Étudiant",
+      render: (r) => <span className="text-xs font-semibold text-ink">{r.student_name}</span>,
+    },
+    { key: "module_label", header: "Module", render: (r) => <span className="text-xs">{r.module_label}</span> },
+    {
+      key: "counted_unjustified_count",
+      header: "Absences comptées",
+      align: "right",
+      render: (r) => <span className="font-semibold text-rose-700">{r.counted_unjustified_count}</span>,
+    },
+    { key: "threshold_value", header: "Seuil", align: "right" },
+    {
+      key: "absence_rate",
+      header: "Taux d'absence",
+      align: "right",
+      render: (r) => <span className="tabular-nums">{r.absence_rate} %</span>,
     },
   ];
 
@@ -290,6 +321,16 @@ export default function AttendanceReportsPage() {
         </div>
       </Card>
 
+      {peutDecider ? (
+        <AbsencePolicyCard
+          moduleId={filtres.module_id}
+          moduleLabel={
+            modulesDisponibles.find((m) => String(m.id) === String(filtres.module_id))?.name
+          }
+          onSaved={charger}
+        />
+      ) : null}
+
       {rapport?.totals ? (
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
@@ -318,6 +359,26 @@ export default function AttendanceReportsPage() {
           />
         </div>
       </Card>
+
+      {peutVoirTB01 ? (
+        <Card
+          className="mt-4"
+          title="Étudiants au-delà du seuil (TB-01)"
+          subtitle={`${depasses.length} étudiant(s) — absences non justifiées comptées dans votre périmètre`}
+          padded={false}
+        >
+          <div className="p-3 sm:p-4">
+            <DataTable
+              columns={colonnesDepasses}
+              rows={depasses}
+              rowKey="id"
+              loading={chargement}
+              caption="Étudiants au-delà du seuil d'absences"
+              emptyMessage="Aucun étudiant n'a dépassé le seuil sur ce périmètre."
+            />
+          </div>
+        </Card>
+      ) : null}
 
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card

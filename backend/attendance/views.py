@@ -13,10 +13,12 @@ from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from academic_structure.models import Module, TeachingAssignment
 
 from .constants import AttendanceStatus, Role
 from .models import (
@@ -29,12 +31,15 @@ from .models import (
     ProgresSync,
 )
 from .permissions import (
+    REVIEW_ROLES,
+    STAFF_ROLES,
     IsDepartment,
     IsFaculty,
     IsReportReader,
     IsStudent,
     display_name,
     has_role,
+    has_scoped_role,
     is_staff_authority,
     scope_module_ids,
     scope_program_ids,
@@ -50,6 +55,7 @@ from .serializers import (
     ExclusionCreateSerializer,
     JustificationSerializer,
     MarkSerializer,
+    ModuleAbsencePolicySerializer,
     ProgresSyncSerializer,
     QrScanSerializer,
     ReportDecisionSerializer,
@@ -59,6 +65,7 @@ from .services import alerts as alerts_service
 from .services import attendance as attendance_service
 from .services import exclusion as exclusion_service
 from .services import justifications as justification_service
+from .services import policy as policy_service
 from .services import progres as progres_service
 from .services import reports as reports_service
 
@@ -445,20 +452,21 @@ class JustificationDecisionView(APIView):
 
 
 class JustificationDocumentView(APIView):
-    """Telechargement controle du PDF (stockage prive)."""
+    """Telechargement controle du PDF (stockage prive).
+
+    CDC M2 : le justificatif n'est lisible que par l'etudiant concerne et par
+    le chef de departement (N1) habilite sur le parcours. L'enseignant est
+    notifie de la decision mais n'accede pas au document.
+    """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk: int):
         justification = _get_justification(pk)
         session = justification.record.attendance_session
-        allowed = (
-            justification.student_id == request.user.pk
-            or session.teacher_id == request.user.pk
-        )
-        if not allowed and is_staff_authority(request.user):
-            program_ids = scope_program_ids(request.user)
-            allowed = program_ids is None or session.program_id in program_ids
+        allowed = justification.student_id == request.user.pk
+        if not allowed:
+            allowed = has_scoped_role(request.user, REVIEW_ROLES, session.program)
         if not allowed:
             return _forbidden("Acces refuse.")
         if not justification.document:
@@ -507,6 +515,46 @@ class AbsenceCounterListView(APIView):
         if student_id is not None:
             queryset = queryset.filter(student_id=student_id)
         return Response(AbsenceCounterSerializer(queryset[:300], many=True).data)
+
+
+class ModuleAbsencePolicyView(APIView):
+    """RG-11 / RG-12 : reglage N1 du comptage des absences d'un module."""
+
+    permission_classes = [IsAuthenticated]
+
+    def _module(self, request, pk: int):
+        module = get_object_or_404(
+            Module.objects.select_related(
+                "teaching_unit__program__department__faculty"
+            ),
+            pk=pk,
+        )
+        program = module.teaching_unit.program
+        if has_scoped_role(request.user, STAFF_ROLES, program):
+            return module
+        if has_role(request.user, Role.TEACHER) and TeachingAssignment.objects.filter(
+            teacher=request.user, module=module
+        ).exists():
+            return module
+        raise PermissionDenied("Acces refuse a ce module.")
+
+    def get(self, request, pk: int):
+        module = self._module(request, pk)
+        policy = policy_service.policy_for(module.pk)
+        return Response({"module": module.pk, "module_label": module.name, **policy.as_dict()})
+
+    def put(self, request, pk: int):
+        self._module(request, pk)
+        serializer = ModuleAbsencePolicySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        row = policy_service.set_policy(
+            request.user,
+            pk,
+            request=request,
+            **serializer.validated_data,
+        )
+        policy = policy_service.policy_for(row.module_id)
+        return Response({"module": row.module_id, **policy.as_dict()})
 
 
 class AlertListView(APIView):

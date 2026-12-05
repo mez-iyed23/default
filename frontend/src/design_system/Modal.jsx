@@ -1,4 +1,4 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
@@ -8,9 +8,13 @@ const SIZES = {
   lg: "max-w-2xl",
 };
 
+const SELECTEUR_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
- * Modal — boîte de dialogue centrée, fermable par Échap, clic sur l'arrière-plan
- * ou bouton de fermeture. Le défilement de la page est bloqué pendant l'ouverture.
+ * Modal — boîte de dialogue accessible : Échap, clic sur l'arrière-plan, bouton
+ * de fermeture, blocage du défilement, piège de focus et restitution du focus.
+ * Sur mobile elle se comporte en feuille inférieure (bottom sheet).
  */
 export default function Modal({
   open,
@@ -23,21 +27,46 @@ export default function Modal({
   closeOnBackdrop = true,
 }) {
   const titreId = useId();
+  const descriptionId = useId();
+  const dialogue = useRef(null);
+  const focusInitial = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
 
+    focusInitial.current = document.activeElement;
     const surTouche = (event) => {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape") {
+        onClose?.();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusables = dialogue.current?.querySelectorAll(SELECTEUR_FOCUSABLE);
+      if (!focusables || focusables.length === 0) return;
+      const premier = focusables[0];
+      const dernier = focusables[focusables.length - 1];
+
+      if (event.shiftKey && document.activeElement === premier) {
+        event.preventDefault();
+        dernier.focus();
+      } else if (!event.shiftKey && document.activeElement === dernier) {
+        event.preventDefault();
+        premier.focus();
+      }
     };
     document.addEventListener("keydown", surTouche);
 
     const overflowInitial = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const premier = dialogue.current?.querySelector(SELECTEUR_FOCUSABLE);
+    premier?.focus();
+
     return () => {
       document.removeEventListener("keydown", surTouche);
       document.body.style.overflow = overflowInitial;
+      focusInitial.current?.focus?.();
     };
   }, [open, onClose]);
 
@@ -51,11 +80,13 @@ export default function Modal({
       }}
     >
       <div
+        ref={dialogue}
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titreId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
         className={[
-          "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-lg border border-hairline bg-white shadow-xl sm:rounded-card",
+          "relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-card border border-hairline bg-white shadow-overlay sm:rounded-card",
           SIZES[size] ?? SIZES.md,
         ].join(" ")}
       >
@@ -67,14 +98,16 @@ export default function Modal({
               </h2>
             ) : null}
             {description ? (
-              <p className="mt-1 text-sm text-slate-500">{description}</p>
+              <p id={descriptionId} className="mt-1 text-sm text-muted">
+                {description}
+              </p>
             ) : null}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer la fenêtre"
-            className="-mr-1 rounded-md p-1.5 text-slate-400 transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+            className="-me-1 rounded-control p-1.5 text-slate-400 transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
           >
             <X aria-hidden="true" className="size-5" />
           </button>

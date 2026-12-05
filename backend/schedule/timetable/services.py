@@ -1,7 +1,7 @@
 """Requetes d'emploi du temps : filtres communs, semaine, semestre."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 from django.apps import apps
 from django.db.models import BooleanField, Exists, OuterRef, QuerySet, Subquery, Value
@@ -104,5 +104,7 @@ def filtered(params, user) -> QuerySet:
 
 
 def week_bounds(day: date) -> tuple[date, date]:
-    monday = day - timedelta(days=day.weekday())
-    return monday, monday + timedelta(days=6)
+    """Semaine universitaire dimanche-jeudi (CDC M1 / RG-01)."""
+    from ..calendar.services import week_bounds as university_week_bounds
+
+    return university_week_bounds(day)

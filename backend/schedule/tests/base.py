@@ -94,8 +94,10 @@ class ScheduleTestCase(APITestCase):
         ):
             TeachingAssignment.objects.create(teacher=teacher, module=module, academic_year=self.year)
 
-        self.room = Room.objects.create(code="A101", name="Salle A101", capacity=40, faculty=self.faculty)
-        self.room2 = Room.objects.create(code="B202", name="Salle B202", capacity=25, faculty=self.faculty)
+        # A101 et B202 sont des amphitheatres : le payload par defaut est un CM,
+        # et RG-07 impose un amphi (ou une salle polyvalente) pour un CM.
+        self.room = Room.objects.create(code="A101", name="Salle A101", capacity=40, kind="AMPHI", faculty=self.faculty)
+        self.room2 = Room.objects.create(code="B202", name="Salle B202", capacity=25, kind="AMPHI", faculty=self.faculty)
         self.amphi = Room.objects.create(code="AMPHI1", name="Amphi 1", capacity=200, kind="AMPHI")
 
     # ------------------------------------------------------------------ utils

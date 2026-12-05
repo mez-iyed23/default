@@ -145,5 +145,25 @@ PROGRES_SYNC_STATUS_CHOICES = [
 ]
 
 
-QR_ROTATION_SECONDS = 10
+class SessionType:
+    """Type de seance (meme vocabulaire que M1, sans dependance a son code)."""
+
+    CM = "CM"
+    TD = "TD"
+    TP = "TP"
+
+
+SESSION_TYPE_CHOICES = [
+    (SessionType.CM, "Cours magistral"),
+    (SessionType.TD, "Travaux diriges"),
+    (SessionType.TP, "Travaux pratiques"),
+]
+
+
+#: RG-12 : seuil par defaut. Avertissement a la 5e absence comptee, alerte
+#: au-dela (6e). Reglable par module par N1 (``ModuleAbsencePolicy``).
+DEFAULT_ABSENCE_THRESHOLD = 5
+
+#: RG-10 : le jeton QR tourne toutes les 20 secondes.
+QR_ROTATION_SECONDS = 20
 QR_TOKEN_SEPARATOR = "."

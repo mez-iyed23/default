@@ -17,7 +17,7 @@ from academic_structure.models import Program, StudentEnrollment
 from authorization.services import active_grants, has_any_role
 from core.exceptions import PermissionDeniedError
 
-from .constants import ADMIN_ROLES, CORRECTION_ROLES, STUDENT, TEACHER, PublicationStatus, SessionStatus
+from .constants import ADMIN_ROLES, CORRECTION_ROLES, STUDENT, SUPPORT, TEACHER, PublicationStatus, SessionStatus
 
 
 def _authenticated(user: Any) -> bool:
@@ -100,11 +100,15 @@ def visible_sessions(queryset: QuerySet, user: Any) -> QuerySet:
         for program_id, level, year_id in cohorts:
             cohort_q |= Q(program_id=program_id, level=level, academic_year_id=year_id)
         condition |= cohort_q & published
+    if has_any_role(user, (SUPPORT,)):
+        # CDC §3 : A3 (ATS) a un acces lecture seule a l'EDT, sans perimetre
+        # de departement/parcours (role attribue sans portee, cf. seed_demo).
+        condition |= published
     return queryset.filter(condition)
 
 
 def can_read_schedule(user: Any) -> bool:
-    return is_superuser(user) or has_role(user, (STUDENT, TEACHER, *ADMIN_ROLES))
+    return is_superuser(user) or has_role(user, (STUDENT, TEACHER, SUPPORT, *ADMIN_ROLES))
 
 
 def _has_attendance_sheet(session) -> bool:

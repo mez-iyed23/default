@@ -138,7 +138,7 @@ class BaseAttendanceTest(APITestCase):
         self.client.force_authenticate(user or self.teacher)
         return self.client.post(f"{API}/sessions/{session_id}/close/", {}, format="json")
 
-    def absences_for(self, student, count: int, *, module=None, session_date=None):
+    def absences_for(self, student, count: int, *, module=None, session_date=None, **overrides):
         """Cree `count` seances ou seul `student` figure, puis les cloture."""
         session_ids = []
         for _ in range(count):
@@ -146,6 +146,7 @@ class BaseAttendanceTest(APITestCase):
                 module=(module or self.module).pk,
                 session_date=(session_date or date.today()).isoformat(),
                 student_ids=[student.pk],
+                **overrides,
             )
             self.close_session(session_id)
             session_ids.append(session_id)

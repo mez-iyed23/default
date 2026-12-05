@@ -9,6 +9,7 @@ from core.serializers import StandardModelSerializer
 
 from .models import (
     AcademicYear,
+    DebtEnrollment,
     Department,
     Faculty,
     Module,
@@ -21,6 +22,7 @@ from .models import (
 
 __all__ = [
     "AcademicYearSerializer",
+    "DebtEnrollmentSerializer",
     "DepartmentSerializer",
     "FacultySerializer",
     "ModuleSerializer",
@@ -325,4 +327,59 @@ class TeachingAssignmentSerializer(StandardModelSerializer):
             "id": obj.teacher_id,
             "matricule": obj.teacher.matricule,
             "nom_complet": obj.teacher.nom_complet,
+        }
+
+
+class DebtEnrollmentSerializer(StandardModelSerializer):
+    """CDC M2 / RG-21 : module en dette d'un etudiant, groupe d'origine fige."""
+
+    student = serializers.SerializerMethodField()
+    student_id = serializers.PrimaryKeyRelatedField(
+        source="student", queryset=User.objects.all(), write_only=True
+    )
+    module_code = serializers.CharField(source="module.full_code", read_only=True)
+    module_name = serializers.CharField(source="module.name", read_only=True)
+    program_code = serializers.CharField(source="module.teaching_unit.program.code", read_only=True)
+    academic_year_label = serializers.CharField(source="academic_year.label", read_only=True)
+    original_program_code = serializers.CharField(source="original_program.code", read_only=True)
+
+    class Meta:
+        model = DebtEnrollment
+        fields = [
+            "id",
+            "student",
+            "student_id",
+            "module",
+            "module_code",
+            "module_name",
+            "program_code",
+            "academic_year",
+            "academic_year_label",
+            "original_program",
+            "original_program_code",
+            "original_level",
+            "original_group_label",
+            "group_label",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "module_code",
+            "module_name",
+            "program_code",
+            "academic_year_label",
+            "original_program",
+            "original_program_code",
+            "original_level",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_student(self, obj) -> dict:
+        return {
+            "id": obj.student_id,
+            "matricule": obj.student.matricule,
+            "nom_complet": obj.student.nom_complet,
         }

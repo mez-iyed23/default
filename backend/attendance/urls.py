@@ -25,6 +25,7 @@ urlpatterns = [
     path("justifications/<int:pk>/document/", views.JustificationDocumentView.as_view(), name="justification-document"),
     # M4 / M5 - compteurs et alertes
     path("counters/", views.AbsenceCounterListView.as_view(), name="counter-list"),
+    path("modules/<int:pk>/absence-policy/", views.ModuleAbsencePolicyView.as_view(), name="module-absence-policy"),
     path("alerts/", views.AlertListView.as_view(), name="alert-list"),
     path("alerts/<int:pk>/decision/", views.AlertDecisionView.as_view(), name="alert-decision"),
     # B1 - rapports

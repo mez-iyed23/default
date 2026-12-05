@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     # rattrapages ; l'ancien module ``timetable`` a ete retire, voir
     # ``manage.py import_legacy_timetable`` pour reprendre ses donnees).
     "schedule",
+    "charges",  # M0 — fiches de voeux et affectation des charges (alimente M1)
     "attendance",  # M2 — presences
     "mobile_api",  # API dédiée à l'application mobile Flutter
 ]

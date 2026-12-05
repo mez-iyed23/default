@@ -1,4 +1,4 @@
-"""QR code dynamique : jeton HMAC tournant toutes les 10 secondes."""
+"""QR code dynamique : jeton HMAC tournant toutes les 20 secondes (RG-10)."""
 from __future__ import annotations
 
 import base64

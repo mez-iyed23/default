@@ -3,12 +3,17 @@ import {
   Building2,
   CalendarCog,
   CalendarDays,
+  CalendarOff,
   ClipboardCheck,
+  ClipboardList,
   FileCheck2,
+  History,
   LayoutDashboard,
   Library,
+  LineChart,
   QrCode,
   ScanLine,
+  Settings,
   Shapes,
   ShieldAlert,
   ShieldCheck,
@@ -43,6 +48,20 @@ export const NAV_SECTIONS = [
     ],
   },
   {
+    id: "m0",
+    label: "M0 · Charges d'enseignement",
+    items: [
+      {
+        to: "/charges",
+        label: "Voeux et charges",
+        icon: ClipboardList,
+        roles: ["A2", "N1", "N2", "N3"],
+        description: "Fiches de voeux, affectations et equilibrage des charges",
+        end: true,
+      },
+    ],
+  },
+  {
     id: "m1",
     label: "M1 · Emploi du temps",
     items: [
@@ -62,11 +81,46 @@ export const NAV_SECTIONS = [
         description: "Séances, séries hebdomadaires et publication",
       },
       {
+        to: "/emploi-du-temps/examens",
+        label: "Examens (EMD)",
+        icon: FileCheck2,
+        roles: ["A1", "A2", "N1", "N2", "N3"],
+        description: "Planification des EMD, conflits et PDF par spécialité",
+      },
+      {
         to: "/emploi-du-temps/salles",
         label: "Salles",
         icon: Building2,
         roles: ["A2", "N1", "N2", "N3"],
         description: "Disponibilité, maintenance et parc de salles",
+      },
+      {
+        to: "/emploi-du-temps/absences",
+        label: "Absences enseignants",
+        icon: CalendarOff,
+        roles: ["A2", "N1", "N2", "N3"],
+        description: "Absences déclarées ou présumées et séances à rattraper",
+      },
+      {
+        to: "/emploi-du-temps/rapports",
+        label: "Rapports",
+        icon: LineChart,
+        roles: ["N1", "N2", "N3"],
+        description: "Occupation des salles, séances et conflits du périmètre",
+      },
+      {
+        to: "/emploi-du-temps/parametres",
+        label: "Paramétrage",
+        icon: Settings,
+        roles: ["N1", "N2", "N3"],
+        description: "Règles de planification du département",
+      },
+      {
+        to: "/emploi-du-temps/dettes",
+        label: "Mes modules en dette",
+        icon: History,
+        roles: ["A1"],
+        description: "Choix de séance de rattrapage (RG-21)",
       },
     ],
   },
@@ -182,13 +236,15 @@ export function filArianePourChemin(pathname = "/") {
         : chemin === cible || chemin.startsWith(`${cible}/`);
       if (!correspond) return;
       if (!meilleur || cible.length > (meilleur.to.replace(/\/+$/, "") || "/").length) {
-        meilleur = { ...item, section: section.label };
+        meilleur = { ...item, section: section.label, sectionId: section.id };
       }
     });
   });
 
   return {
     section: meilleur?.section ?? "Espace pédagogique",
+    sectionId: meilleur?.section ? meilleur.sectionId : null,
     label: meilleur?.label ?? "Page",
+    to: meilleur?.to ?? null,
   };
 }

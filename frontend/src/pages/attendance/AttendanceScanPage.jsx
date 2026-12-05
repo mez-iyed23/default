@@ -6,12 +6,16 @@ import { Alert, Button, Card } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import { scannerQr } from "../../services/attendanceApi";
 
+/**
+ * CDC M2 / RG-10 : pointage étudiant par caméra en direct, avec repli en
+ * saisie manuelle quand la caméra est indisponible ou refusée.
+ */
 async function triggerHaptic() {
   try {
     const mod = await import("@capacitor/haptics");
     await mod.Haptics.impact({ style: mod.ImpactStyle.Medium });
   } catch {
-    // Browser fallback: tiny vibration when supported.
+    // Repli navigateur : courte vibration quand elle est supportée.
     if (navigator?.vibrate) navigator.vibrate(60);
   }
 }
@@ -44,15 +48,15 @@ export default function AttendanceScanPage() {
       setToken("");
       lastTokenRef.current = cleaned;
       await triggerHaptic();
-      // Pause camera after a successful scan to avoid duplicate posts.
+      // Coupe la caméra après un scan réussi pour éviter un double envoi.
       await stopScanner();
     } catch (error) {
       setErreur(
         error?.status === 403
-          ? "Votre r?le ne permet pas le pointage ?tudiant."
-          : (error?.message ?? "Pointage refus?."),
+          ? "Votre rôle ne permet pas le pointage étudiant."
+          : (error?.message ?? "Pointage refusé."),
       );
-      // allow rescanning a different code after failure
+      // Permet de rescanner un autre code après un échec.
       lastTokenRef.current = "";
       await triggerHaptic();
     } finally {
@@ -107,7 +111,7 @@ export default function AttendanceScanPage() {
           }
         },
         () => {
-          /* scan miss; ignore */
+          /* échec de lecture ponctuel : on ignore. */
         },
       );
     } catch (error) {
@@ -116,8 +120,8 @@ export default function AttendanceScanPage() {
       const msg = String(error?.message || error || "");
       setCameraErreur(
         msg.toLowerCase().includes("permission")
-          ? "Permission cam?ra refus?e. Autorisez la cam?ra puis r?essayez."
-          : "Cam?ra indisponible sur cet appareil/navigateur. Utilisez la saisie manuelle.",
+          ? "Permission caméra refusée. Autorisez la caméra puis réessayez."
+          : "Caméra indisponible sur cet appareil/navigateur. Utilisez la saisie manuelle.",
       );
       setModeManuel(true);
     }
@@ -133,18 +137,18 @@ export default function AttendanceScanPage() {
   return (
     <>
       <PageHeader
-        eyebrow="M2 ? Pr?sences"
-        title="Scanner un QR de pr?sence"
-        description="Scannez le QR affich? par l'enseignant avec la cam?ra du t?l?phone pour ?tre marqu? pr?sent en temps r?el."
+        eyebrow="M2 · Présences"
+        title="Scanner un QR de présence"
+        description="Scannez le QR affiché par l'enseignant avec la caméra du téléphone pour être marqué présent en temps réel."
         actions={
           <div className="flex flex-wrap gap-2">
             {!scanActif ? (
               <Button size="sm" onClick={startScanner} leftIcon={<Camera aria-hidden="true" className="size-4" />}>
-                Ouvrir la cam?ra
+                Ouvrir la caméra
               </Button>
             ) : (
               <Button size="sm" variant="secondary" onClick={stopScanner}>
-                Arr?ter la cam?ra
+                Arrêter la caméra
               </Button>
             )}
             <Button
@@ -160,22 +164,22 @@ export default function AttendanceScanPage() {
       />
 
       {erreur ? (
-        <Alert tone="error" title="Pointage refus?" className="mb-4" onDismiss={() => setErreur(null)}>
+        <Alert tone="error" title="Pointage refusé" className="mb-4" onDismiss={() => setErreur(null)}>
           {erreur}
-          {isDemo ? " D?marrez le backend Django pour un pointage r?el." : ""}
+          {isDemo ? " Démarrez le backend Django pour un pointage réel." : ""}
         </Alert>
       ) : null}
 
       {resultat ? (
-        <Alert tone="success" title="Pr?sence enregistr?e (synchronis?e)" className="mb-4">
+        <Alert tone="success" title="Présence enregistrée (synchronisée)" className="mb-4">
           <div className="space-y-1">
-            <p className="font-medium">{resultat.module_label ?? resultat.detail ?? "Votre pr?sence a ?t? enregistr?e."}</p>
+            <p className="font-medium">{resultat.module_label ?? resultat.detail ?? "Votre présence a été enregistrée."}</p>
             <p className="text-xs">
               {resultat.group_label ? `Groupe : ${resultat.group_label}` : null}
-              {resultat.status ? ` ? Statut : ${resultat.status}` : null}
-              {resultat.registered != null ? ` ? Pointages : ${resultat.registered}` : null}
+              {resultat.status ? ` — Statut : ${resultat.status}` : null}
+              {resultat.registered != null ? ` — Pointages : ${resultat.registered}` : null}
             </p>
-            <p className="text-xs text-emerald-800">Visible imm?diatement c?t? web (enseignant / d?partement).</p>
+            <p className="text-xs text-emerald-800">Visible immédiatement côté web (enseignant / département).</p>
           </div>
           <div className="mt-3">
             <Button
@@ -184,14 +188,14 @@ export default function AttendanceScanPage() {
               onClick={startScanner}
               leftIcon={<RefreshCw aria-hidden="true" className="size-4" />}
             >
-              Scanner une autre s?ance
+              Scanner une autre séance
             </Button>
           </div>
         </Alert>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2" title="Cam?ra du t?l?phone" subtitle="Pointez vers le QR projet? par l'enseignant.">
+        <Card className="lg:col-span-2" title="Caméra du téléphone" subtitle="Pointez vers le QR projeté par l'enseignant.">
           <div className="flex flex-col items-center gap-4">
             <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-hairline bg-slate-950">
               <div id={regionIdRef.current} className="min-h-[280px] w-full" />
@@ -203,17 +207,17 @@ export default function AttendanceScanPage() {
                   <QrCode aria-hidden="true" className="size-10" />
                 </span>
                 <p className="max-w-sm text-sm text-slate-500">
-                  Appuyez sur ? Ouvrir la cam?ra ? pour scanner. Le pointage utilise votre compte connect?
-                  et se synchronise instantan?ment avec la base partag?e (web + mobile).
+                  Appuyez sur « Ouvrir la caméra » pour scanner. Le pointage utilise votre compte connecté
+                  et se synchronise instantanément avec la base partagée (web + mobile).
                 </p>
                 <Button onClick={startScanner} leftIcon={<Camera aria-hidden="true" className="size-4" />}>
-                  Scanner le QR de pr?sence
+                  Scanner le QR de présence
                 </Button>
               </div>
             ) : null}
 
             {cameraErreur ? (
-              <Alert tone="warning" title="Cam?ra non disponible" className="w-full">
+              <Alert tone="warning" title="Caméra non disponible" className="w-full">
                 <div className="flex items-start gap-2">
                   <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
                   <span>{cameraErreur}</span>
@@ -221,13 +225,13 @@ export default function AttendanceScanPage() {
               </Alert>
             ) : null}
 
-            {envoi ? <p className="text-sm font-medium text-brand-700">Validation du pointage en cours?</p> : null}
+            {envoi ? <p className="text-sm font-medium text-brand-700">Validation du pointage en cours…</p> : null}
           </div>
 
           {modeManuel || cameraErreur ? (
             <form className="mt-5 border-t border-hairline pt-4" onSubmit={soumettre}>
               <label htmlFor="code-seance" className="mb-1 block text-xs font-medium text-slate-600">
-                Jeton du QR (secours / ?mulateur)
+                Jeton du QR (secours / émulateur)
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
@@ -235,7 +239,7 @@ export default function AttendanceScanPage() {
                   name="code"
                   value={token}
                   onChange={(event) => setToken(event.target.value)}
-                  placeholder="Collez le jeton affich? par l'enseignant"
+                  placeholder="Collez le jeton affiché par l'enseignant"
                   className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 font-mono text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
                 />
                 <Button
@@ -251,20 +255,41 @@ export default function AttendanceScanPage() {
           ) : null}
         </Card>
 
-        <Card title="Comment ?a marche">
-          <ol className="space-y-3 text-sm text-slate-600">
-            <li className="flex gap-2"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">1</span><span>L'enseignant ouvre la s?ance et affiche le QR (qui tourne toutes les 20 s).</span></li>
-            <li className="flex gap-2"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">2</span><span>Scannez avec ce t?l?phone : le token sign? est envoy? ? l'API avec votre compte A1.</span></li>
-            <li className="flex gap-2"><span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">3</span><span>Le serveur v?rifie le groupe, l'expiration et les doublons, puis marque ? Pr?sent ? dans la base partag?e.</span></li>
-          </ol>
-          <Alert tone="info" title="Synchronisation temps r?el" className="mt-4">
-            Le web et le mobile utilisent la m?me API Django / m?me base SQLite : un scan mobile appara?t imm?diatement sur l'?cran web de l'enseignant (N1/A2).
-          </Alert>
-          <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
-            <Vibrate aria-hidden="true" className="size-3.5" />
-            Retour haptique ? la validation (sur mobile).
-          </p>
-        </Card>
+        <div className="space-y-4">
+          <Card title="Comment ça marche">
+            <ol className="space-y-3 text-sm text-slate-600">
+              <li className="flex gap-2">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">1</span>
+                <span>L'enseignant ouvre la séance et affiche le QR (qui tourne toutes les 20 s).</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">2</span>
+                <span>Scannez avec ce téléphone : le token signé est envoyé à l'API avec votre compte A1.</span>
+              </li>
+              <li className="flex gap-2">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-[11px] font-semibold text-brand-700">3</span>
+                <span>Le serveur vérifie le groupe, l'expiration et les doublons, puis marque « Présent » dans la base partagée.</span>
+              </li>
+            </ol>
+            <Alert tone="info" title="Synchronisation temps réel" className="mt-4">
+              Le web et le mobile utilisent la même API Django / même base : un scan mobile apparaît immédiatement sur l'écran web de l'enseignant (N1/A2).
+            </Alert>
+            <p className="mt-3 flex items-center gap-2 text-xs text-slate-500">
+              <Vibrate aria-hidden="true" className="size-3.5" />
+              Retour haptique à la validation (sur mobile).
+            </p>
+          </Card>
+
+          <Card title="Justificatif d'absence">
+            <p className="text-sm text-slate-600">
+              L'historique de vos absences et justificatifs est disponible dans « Mes justifications ».
+            </p>
+            <Alert tone="info" title="Justificatif" className="mt-4">
+              Une absence peut être justifiée depuis « Mes justifications », dans les
+              3 jours ouvrés suivant la séance.
+            </Alert>
+          </Card>
+        </div>
       </div>
     </>
   );

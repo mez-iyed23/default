@@ -1,6 +1,8 @@
 """Publication (circuit de validation P1), verrouillage et corrections."""
 from __future__ import annotations
 
+from datetime import time
+
 from academic_structure.models import Faculty
 from audit.models import AuditEvent
 from notifications.models import Notification
@@ -8,6 +10,172 @@ from schedule.models import ScheduleSession, TimetablePublication
 from workflows.models import WorkflowRequest
 
 from .base import API, ScheduleTestCase
+
+
+def _draft_conflitant(test) -> ScheduleSession:
+    """Brouillon créé hors API : il occupe la même salle et le même créneau."""
+    return ScheduleSession.objects.create(
+        module=test.module_bd,
+        program=test.program,
+        semester=test.semester,
+        academic_year=test.year,
+        level=1,
+        group_label="",
+        teacher=test.teacher2,
+        room=test.room,
+        session_type="CM",
+        date=test.monday,
+        start_time=time(8, 0),
+        end_time=time(9, 30),
+        status="DRAFT",
+        created_by=test.n1,
+    )
+
+
+class PublicationConflictTests(ScheduleTestCase):
+    """I5 / E-05 : un EDT qui contient un conflit bloquant ne se publie pas."""
+
+    def setUp(self):
+        super().setUp()
+        self.create_id()  # 08:00-09:30, salle A101
+
+    def _demander(self):
+        reponse = self.as_user(self.n1).post(
+            f"{API}/publications/", {"semester": self.semester.pk}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 201, reponse.data)
+        return reponse.data["id"]
+
+    def _valider(self, publication_id):
+        return self.as_user(self.n2).post(
+            f"{API}/publications/{publication_id}/approve/", {}, format="json"
+        )
+
+    def test_demande_refusee_si_un_brouillon_est_en_conflit(self):
+        _draft_conflitant(self)
+        reponse = self.as_user(self.n1).post(
+            f"{API}/publications/", {"semester": self.semester.pk}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 409, reponse.data)
+        self.assertFalse(TimetablePublication.objects.exists())
+        self.assertFalse(
+            WorkflowRequest.objects.filter(request_type="schedule_publication").exists()
+        )
+        self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 0)
+
+    def test_conflit_apparu_apres_la_demande_bloque_la_publication(self):
+        publication_id = self._demander()
+        _draft_conflitant(self)
+        validation = self._valider(publication_id)
+        self.assertEqual(validation.status_code, 409, validation.data)
+        self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 0)
+        self.assertEqual(
+            TimetablePublication.objects.get(pk=publication_id).status, "PENDING"
+        )
+
+    def test_publication_possible_une_fois_le_conflit_resolu(self):
+        publication_id = self._demander()
+        conflit = _draft_conflitant(self)
+        self.assertEqual(self._valider(publication_id).status_code, 409)
+        conflit.delete()
+        validation = self._valider(publication_id)
+        self.assertEqual(validation.status_code, 200, validation.data)
+        self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 1)
+        self.assertEqual(
+            TimetablePublication.objects.get(pk=publication_id).status, "PUBLISHED"
+        )
+
+    def test_conflit_de_groupe_detecte(self):
+        # Même promotion, même créneau, salle et enseignant différents.
+        ScheduleSession.objects.create(
+            module=self.module_bd,
+            program=self.program,
+            semester=self.semester,
+            academic_year=self.year,
+            level=1,
+            group_label="",
+            teacher=self.teacher2,
+            room=self.room2,
+            session_type="TD",
+            date=self.monday,
+            start_time=time(8, 0),
+            end_time=time(9, 30),
+            status="DRAFT",
+            created_by=self.n1,
+        )
+        reponse = self.as_user(self.n1).post(
+            f"{API}/publications/", {"semester": self.semester.pk}, format="json"
+        )
+        self.assertEqual(reponse.status_code, 409, reponse.data)
+        conflits = reponse.data["error"]["details"]["conflicts"]
+        types = {type_ for conflit in conflits for type_ in conflit.get("types", [])}
+        self.assertIn("group", types)
+
+
+class DirectPublicationTests(ScheduleTestCase):
+    """I4 — CDC §3 : N1 publie et corrige son EDT, sans validation N2."""
+
+    def setUp(self):
+        super().setUp()
+        self.s1 = self.create_id()  # brouillon 08:00-09:30, salle A101
+
+    def _publier(self, user=None):
+        return self.as_user(user or self.n1).post(
+            f"{API}/publications/publish/", {"semester": self.semester.pk}, format="json"
+        )
+
+    def test_n1_publie_son_edt_en_une_action(self):
+        reponse = self._publier()
+        self.assertEqual(reponse.status_code, 201, reponse.data)
+        self.assertEqual(reponse.data["status"], "PUBLISHED")
+        self.assertEqual(reponse.data["published_count"], 1)
+        self.assertTrue(ScheduleSession.objects.get(pk=self.s1).is_locked)
+        self.assertTrue(Notification.objects.filter(title="Emploi du temps publie").exists())
+        self.assertTrue(AuditEvent.objects.filter(action="schedule.publication_approved").exists())
+
+    def test_n1_d_un_autre_departement_refuse(self):
+        self.assertEqual(self._publier(self.n1_math).status_code, 403)
+        self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 0)
+
+    def test_enseignant_refuse(self):
+        self.assertEqual(self._publier(self.teacher).status_code, 403)
+
+    def test_n2_peut_aussi_publier_directement(self):
+        self.assertEqual(self._publier(self.n2).status_code, 201)
+
+    def test_conflit_bloque_la_publication_directe(self):
+        _draft_conflitant(self)
+        reponse = self._publier()
+        self.assertEqual(reponse.status_code, 409, reponse.data)
+        self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 0)
+
+    def test_n1_deplace_une_seance_publiee_avec_motif(self):
+        self.assertEqual(self._publier().status_code, 201)
+        url = f"{API}/sessions/{self.s1}/"
+        sans_motif = self.as_user(self.n1).patch(
+            url, {"start_time": "09:40", "end_time": "11:10"}, format="json"
+        )
+        self.assertEqual(sans_motif.status_code, 400, sans_motif.data)
+        avec_motif = self.as_user(self.n1).patch(
+            url,
+            {
+                "start_time": "09:40",
+                "end_time": "11:10",
+                "change_reason": "Deplacement demande par l'enseignant",
+            },
+            format="json",
+        )
+        self.assertEqual(avec_motif.status_code, 200, avec_motif.data)
+        self.assertTrue(AuditEvent.objects.filter(action__icontains="session_corrected").exists())
+
+    def test_n1_ne_deplace_pas_l_edt_d_un_autre_departement(self):
+        self.assertEqual(self._publier().status_code, 201)
+        reponse = self.as_user(self.n1_math).patch(
+            f"{API}/sessions/{self.s1}/",
+            {"start_time": "09:40", "end_time": "11:10", "change_reason": "Hors perimetre"},
+            format="json",
+        )
+        self.assertIn(reponse.status_code, (403, 404))
 
 
 class PublicationTests(ScheduleTestCase):
@@ -119,9 +287,22 @@ class LockingTests(ScheduleTestCase):
         super().setUp()
         self.session_id = self.published_id()
 
-    def test_n1_cannot_modify_a_published_session(self):
-        response = self.as_user(self.n1).patch(f"{API}/sessions/{self.session_id}/", {"room": self.room2.pk}, format="json")
-        self.assertEqual(response.status_code, 403)
+    def test_n1_corrects_a_published_session_with_a_reason(self):
+        """CDC §3 : N1 corrige son EDT publie, avec motif obligatoire."""
+        client = self.as_user(self.n1)
+        self.assertEqual(
+            client.patch(
+                f"{API}/sessions/{self.session_id}/", {"room": self.room2.pk}, format="json"
+            ).status_code,
+            400,
+        )
+        corrigee = client.patch(
+            f"{API}/sessions/{self.session_id}/",
+            {"room": self.room2.pk, "change_reason": "Salle indisponible"},
+            format="json",
+        )
+        self.assertEqual(corrigee.status_code, 200, corrigee.data)
+        self.assertEqual(ScheduleSession.objects.get(pk=self.session_id).room_id, self.room2.pk)
 
     def test_n2_correction_requires_reason_and_is_traced_and_notified(self):
         client = self.as_user(self.n2)

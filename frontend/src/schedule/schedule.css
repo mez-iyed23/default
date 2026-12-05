@@ -42,46 +42,408 @@
 .modal { width: 100%; max-width: 640px; background: white; border-radius: 12px; padding: 16px; }
 .qr-image { width: 100%; height: 100%; image-rendering: pixelated; }
 
-/* Grille hebdomadaire : une colonne par jour sur ecran large, liste sur mobile. */
-.week-grid { display: grid; gap: 8px; grid-template-columns: 1fr; }
-.week-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--color-hairline, #e2e8f0); border-radius: 10px; background: var(--color-canvas, #f8fafc); }
-.week-day__header { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }
-.week-day.is-today { border-color: var(--color-brand-600, #e2001a); background: var(--color-brand-50, #fef2f2); box-shadow: inset 0 3px 0 var(--color-brand-600, #e2001a); }
-.today-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--color-brand-600, #e2001a); color: white; font-size: 11px; font-weight: 600; }
-.schedule-card { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; background: white; border: 1px solid var(--color-hairline, #e2e8f0); border-left: 4px solid #0284c7; }
-.schedule-card--td { border-left-color: #059669; }
-.schedule-card--tp { border-left-color: #d97706; }
-.schedule-card.is-cancelled { opacity: 0.7; background: #fff1f2; }
-.schedule-card.is-cancelled p.font-medium { text-decoration: line-through; }
+/* ---------------------------------------------------------------------------
+   Grille hebdomadaire et cartes de seance : systeme monochrome.
+
+   Palette sans teinte (encre #111113, charbon #27272A, gris moyens) pour la
+   structure, la hierarchie typographique et les filets ; la couleur reste
+   reservee aux statuts (pastilles) et aux conflits.
+--------------------------------------------------------------------------- */
+/* Jetons monochromes du module (prefixe --m1- : aucun autre module ne les lit,
+   la boite de dialogue de deplacement en a besoin hors de la grille). */
+:root {
+  --m1-ink: #111113;
+  --m1-charcoal: #27272a;
+  --m1-slate: #52525b;
+  --m1-mid: #a1a1aa;
+  --m1-line: #d4d4d8;
+  --m1-line-soft: #e9e9ec;
+  --m1-canvas: #f4f4f5;
+  --m1-faint: #fafafa;
+  /* Texte secondaire : 4,83:1 sur blanc (AA). --m1-mid reste decoratif. */
+  --m1-muted: #71717a;
+}
+.week-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr;
+  color: var(--m1-ink);
+}
+
+/* Colonne de jour. */
+.week-day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--m1-line-soft);
+  border-radius: 12px;
+  background: var(--m1-faint);
+}
+.week-day__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 2px 8px;
+  border-bottom: 1px solid var(--m1-line-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m1-slate);
+}
+.week-day__date {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--m1-muted);
+}
+.week-day__empty {
+  margin: 0;
+  padding: 14px 8px;
+  border: 1px dashed var(--m1-line);
+  border-radius: 8px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m1-muted);
+}
+.week-day.is-today {
+  background: #fff;
+  border-color: var(--m1-charcoal);
+  box-shadow: inset 0 2px 0 var(--m1-ink);
+}
+.week-day.is-today .week-day__header { color: var(--m1-ink); }
+.today-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--m1-ink);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+/* Carte de seance. */
+.schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--m1-line-soft);
+  border-left: 3px solid var(--m1-ink);
+  box-shadow: 0 1px 1px rgba(17, 17, 19, 0.04);
+}
+/* Meme famille de gris, trois valeurs distinctes : CM (encre), TD (gris
+   ardoise), TP (gris clair). Le type reste aussi lisible en toutes lettres. */
+.schedule-card--cm { border-left-color: var(--m1-ink); }
+.schedule-card--td { border-left-color: var(--m1-slate); }
+.schedule-card--tp { border-left-color: var(--m1-mid); }
+.schedule-card__top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.schedule-card__time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--m1-ink);
+}
+.schedule-card__type {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border: 1px solid var(--m1-line-soft);
+  border-radius: 4px;
+  background: var(--m1-canvas);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--m1-slate);
+}
+.schedule-card__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.32;
+  color: var(--m1-charcoal);
+  overflow-wrap: anywhere;
+}
+.schedule-card__flag {
+  display: inline-block;
+  margin-right: 4px;
+  padding-bottom: 1px;
+  border-bottom: 1px solid var(--m1-line);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--m1-slate);
+}
+.schedule-card__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 0;
+}
+.schedule-card__meta > div { min-width: 0; }
+.schedule-card__meta > .is-wide { grid-column: 1 / -1; }
+.schedule-card__meta dt {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--m1-muted);
+  line-height: 1.3;
+}
+.schedule-card__meta dd {
+  margin: 0;
+  font-size: 11px;
+  color: var(--m1-slate);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.schedule-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--m1-line-soft);
+}
+.schedule-card__lock { font-size: 10px; color: var(--m1-muted); }
+.schedule-card__note { margin: 0; font-size: 11px; line-height: 1.35; color: var(--m1-slate); }
+.schedule-card__note.is-danger { color: #9f1239; }
+.schedule-card__actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.schedule-card.is-cancelled { background: var(--m1-faint); border-left-color: var(--m1-mid); }
+.schedule-card.is-cancelled .schedule-card__title { color: var(--m1-mid); text-decoration: line-through; }
+.schedule-card.is-cancelled .schedule-card__time { color: var(--m1-slate); }
+
 @media (min-width: 900px) {
   .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
 }
 
+/* Vue semestrielle : meme famille de gris pour les filets et les en-tetes. */
+.timetable-table { font-variant-numeric: tabular-nums; }
+.timetable-table th {
+  border-bottom: 1px solid var(--m1-line, #d4d4d8);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #71717a;
+}
+.timetable-table td { border-bottom: 1px solid #ececef; color: #3f3f46; }
+.timetable-table tbody tr:hover { background: var(--m1-faint, #fafafa); }
+
+/* Boite de dialogue « Deplacer » : depart / arrivee et creneaux officiels. */
+.move-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--m1-line-soft, #e9e9ec);
+  border-radius: 10px;
+  background: var(--m1-faint, #fafafa);
+}
+.move-summary__side { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.move-summary__side.is-target { text-align: right; }
+.move-summary__label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--m1-muted, #71717a);
+}
+.move-summary__value { font-size: 12px; font-weight: 600; color: var(--m1-charcoal, #27272a); }
+.move-summary__time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--m1-slate, #52525b);
+}
+.move-summary__arrow { align-self: center; color: var(--m1-mid, #a1a1aa); font-size: 14px; }
+
+.slot-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--m1-line-soft, #e9e9ec);
+  border-radius: 10px;
+}
+.slot-picker legend {
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--m1-slate, #52525b);
+}
+.slot-choice {
+  padding: 7px 11px;
+  border: 1px solid var(--m1-line, #d4d4d8);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--m1-charcoal, #27272a);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  min-height: 34px;
+}
+.slot-choice:hover { border-color: var(--m1-charcoal, #27272a); }
+.slot-choice:focus-visible { outline: 2px solid var(--m1-ink, #111113); outline-offset: 2px; }
+.slot-choice[aria-pressed="true"] { background: var(--m1-ink, #111113); border-color: var(--m1-ink, #111113); color: #fff; }
+.slot-picker__status { margin: 0; font-size: 12px; color: var(--m1-slate, #52525b); }
+.slot-picker__status.is-warning { color: #9f1239; }
+
 /* Glisser-deposer. */
-.schedule-card-wrapper.is-draggable > .schedule-card { cursor: grab; position: relative; padding-left: 18px; }
-.schedule-card-wrapper.is-draggable > .schedule-card::before { content: "::"; position: absolute; left: 6px; top: 8px; color: #94a3b8; font-weight: 700; letter-spacing: -1px; }
-.schedule-card-wrapper.is-draggable > .schedule-card:hover { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18); }
+.drag-hint { font-size: 12px; color: var(--m1-slate, #52525b); }
+.drop-zones__status { margin: 0; padding: 10px 8px; font-size: 11px; color: var(--m1-muted, #71717a); }
+.drop-zones__status.is-error { color: #9f1239; }
+.drag-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.schedule-card-wrapper.is-draggable > .schedule-card { cursor: grab; position: relative; padding-left: 20px; }
+.schedule-card-wrapper.is-draggable > .schedule-card::before {
+  content: "::";
+  position: absolute;
+  left: 7px;
+  top: 9px;
+  color: var(--m1-mid, #a1a1aa);
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+.schedule-card-wrapper.is-draggable > .schedule-card:hover {
+  border-color: var(--m1-charcoal, #27272a);
+  box-shadow: 0 2px 8px rgba(17, 17, 19, 0.12);
+}
 .schedule-card-wrapper.is-draggable:active > .schedule-card { cursor: grabbing; }
-.schedule-card-wrapper.is-moving > .schedule-card { opacity: 0.45; border-style: dashed; }
-.schedule-card-pending { display: flex; flex-direction: column; gap: 2px; }
-.schedule-card-pending > .schedule-card { border: 2px dashed #0284c7; background: #f0f9ff; animation: m1-pulse 1.2s ease-in-out infinite; }
-@keyframes m1-pulse { 50% { opacity: 0.6; } }
-.drop-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; padding: 4px; border-radius: 8px; background: white; border: 1px dashed #cbd5e1; }
-.drop-zone { display: flex; justify-content: center; gap: 2px; padding: 4px 2px; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums; user-select: none; }
-.drop-zone.is-valid { border: 1px dashed #059669; background: #ecfdf5; color: #065f46; }
-.drop-zone.is-valid.is-hover { background: #059669; color: white; border-style: solid; }
-.drop-zone.is-invalid { border: 1px solid #fecdd3; color: #9f1239; cursor: not-allowed; background: repeating-linear-gradient(45deg, #fff1f2, #fff1f2 4px, #ffe4e6 4px, #ffe4e6 8px); }
-.drop-zone.is-current { border: 1px solid #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+.schedule-card-wrapper.is-moving > .schedule-card { opacity: 0.4; border-style: dashed; box-shadow: none; }
+
+/* Apercu flottant : il montre l'horaire d'arrivee et la validite du depot. */
+.drag-ghost { position: fixed; z-index: 60; pointer-events: none; }
+.drag-ghost__card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 170px;
+  max-width: 250px;
+  padding: 8px 10px;
+  border: 1px solid var(--m1-ink, #111113);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 10px 24px rgba(17, 17, 19, 0.18);
+}
+.drag-ghost__time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--m1-ink, #111113);
+}
+.drag-ghost__module {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--m1-charcoal, #27272a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drag-ghost__meta {
+  font-size: 10px;
+  color: var(--m1-slate, #52525b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drag-ghost__card.is-invalid { border-color: #be123c; box-shadow: 0 10px 24px rgba(190, 18, 60, 0.18); }
+.drag-ghost__card.is-invalid .drag-ghost__meta { color: #9f1239; }
+
+/* Cibles de depot : valide = gris/encre, conflit = rose (semantique), position
+   actuelle = gris plat. */
+.drop-zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--m1-line-soft);
+  border-radius: 9px;
+  background: #fff;
+}
+.drop-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border: 1px dashed var(--m1-line);
+  border-radius: 5px;
+  background: var(--m1-faint);
+  color: var(--m1-slate);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.drop-zone.is-valid { border-color: var(--m1-slate); background: #fff; color: var(--m1-charcoal); }
+.drop-zone.is-valid.is-hover {
+  border-style: solid;
+  border-color: var(--m1-ink);
+  background: var(--m1-ink);
+  color: #fff;
+  font-weight: 600;
+}
+.drop-zone.is-invalid {
+  border: 1px solid #fda4af;
+  color: #9f1239;
+  cursor: not-allowed;
+  background: repeating-linear-gradient(45deg, #fff1f2, #fff1f2 4px, #ffe4e6 4px, #ffe4e6 8px);
+}
+.drop-zone.is-current {
+  border: 1px solid var(--m1-line);
+  background: var(--m1-canvas);
+  color: var(--m1-mid);
+  font-weight: 600;
+}
+
+/* Seance en cours d'enregistrement (position provisoire). */
+.schedule-card-pending { display: flex; flex-direction: column; gap: 4px; }
+.schedule-card-pending > .schedule-card {
+  border: 1px dashed var(--m1-ink);
+  background: #fff;
+  box-shadow: none;
+  animation: m1-pulse 1.2s ease-in-out infinite;
+}
+.schedule-card-pending__label { margin: 0; font-size: 11px; font-weight: 600; color: var(--m1-slate); }
+@keyframes m1-pulse { 50% { opacity: 0.55; } }
+
 @media (pointer: coarse) {
   /* Tactile : le glisser natif n'est pas fiable ; le bouton « Deplacer » sert d'alternative. */
   .drag-hint { display: none; }
   .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
-  .schedule-card-wrapper.is-draggable > .schedule-card { padding-left: 8px; cursor: default; }
+  .schedule-card-wrapper.is-draggable > .schedule-card { padding-left: 10px; cursor: default; }
 }
 
 /* Impression (la barre de navigation porte ``print:hidden``). */
 @media print {
-  .no-print, .schedule-card button, .tabs, .modal-backdrop, .drop-zones, .drag-hint, .schedule-card-pending { display: none !important; }
+  .no-print, .schedule-card button, .tabs, .modal-backdrop, .drop-zones, .drop-zones__status, .drag-hint, .drag-status, .drag-ghost, .schedule-card-pending { display: none !important; }
   .card, .week-day, .schedule-card { box-shadow: none; break-inside: avoid; }
   .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
   .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }

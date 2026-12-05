@@ -1,0 +1,201 @@
+=== git status --porcelain ===
+ M backend/academic_structure/models.py
+ M backend/academic_structure/serializers.py
+ M backend/academic_structure/urls.py
+ M backend/academic_structure/views.py
+ M backend/attendance/constants.py
+ M backend/attendance/exceptions.py
+ M backend/attendance/models.py
+ M backend/attendance/qr.py
+ M backend/attendance/serializers.py
+ M backend/attendance/services/alerts.py
+ M backend/attendance/services/attendance.py
+ M backend/attendance/services/counters.py
+ M backend/attendance/services/justifications.py
+ M backend/attendance/services/pdf.py
+ M backend/attendance/tests/base.py
+ M backend/attendance/tests/test_counters_alerts.py
+ M backend/attendance/tests/test_exclusion.py
+ M backend/attendance/tests/test_integration_p1.py
+ M backend/attendance/tests/test_justifications.py
+ M backend/attendance/tests/test_qr_attendance.py
+ M backend/attendance/tests/test_read_scope.py
+ M backend/attendance/tests/test_reports.py
+ M backend/attendance/urls.py
+ M backend/attendance/views.py
+ M backend/config/settings.py
+ M backend/config/urls.py
+ M backend/core/management/commands/seed_demo.py
+ M backend/organization/tests.py
+ M backend/schedule/conflict_detection/services.py
+ M backend/schedule/constants.py
+ M backend/schedule/events.py
+ M backend/schedule/makeup_sessions/services.py
+ M backend/schedule/publication/services.py
+ M backend/schedule/serializers.py
+ M backend/schedule/sessions/services.py
+ M backend/schedule/tests/base.py
+ M backend/schedule/tests/test_integration.py
+ M backend/schedule/tests/test_maintenance.py
+ M backend/schedule/tests/test_move.py
+ M backend/schedule/tests/test_publication.py
+ M backend/schedule/tests/test_sessions.py
+ M backend/schedule/tests/test_timetable.py
+ M backend/schedule/timetable/services.py
+ M backend/schedule/urls.py
+ M backend/schedule/views.py
+ M frontend/src/App.jsx
+ M frontend/src/context/AuthContext.jsx
+ M frontend/src/layouts/NotificationBell.jsx
+ M frontend/src/layouts/navigation.js
+ M frontend/src/pages/attendance/AttendanceQrPage.jsx
+ M frontend/src/pages/attendance/AttendanceReportsPage.jsx
+ M frontend/src/pages/attendance/AttendanceScanPage.jsx
+ M frontend/src/schedule/ScheduleSpace.jsx
+ M frontend/src/schedule/components/ScheduleUi.jsx
+ M frontend/src/schedule/pages/ScheduleAdminPage.jsx
+ M frontend/src/schedule/pages/TimetablePage.jsx
+ M frontend/src/schedule/routes.js
+ M frontend/src/schedule/routes.test.js
+ M frontend/src/schedule/services/api.js
+ M frontend/src/schedule/sessions/SessionForm.jsx
+ M frontend/src/services/attendanceApi.js
+ M frontend/src/services/notificationsApi.js
+ M frontend/src/services/resourcesApi.js
+?? CDC_COMPLIANCE_MATRIX.md
+?? CLAUDE.md
+?? HANDOFF_CURRENT_STATE.md
+?? IMPLEMENTATION_LOG.md
+?? REDESIGN_STEP0_GIT_BASELINE.txt
+?? TEST_RESULTS.md
+?? backend/academic_structure/migrations/0002_debt_enrollment.py
+?? backend/academic_structure/migrations/0003_debtenrollment_group_label.py
+?? backend/academic_structure/migrations/0004_debtenrollment_original_group_label.py
+?? backend/attendance/migrations/0005_absencecounter_counted_unjustified_count_and_more.py
+?? backend/attendance/services/policy.py
+?? backend/attendance/tests/test_absence_policy.py
+?? backend/attendance/tests/test_debt_students.py
+?? backend/attendance/tests/test_time_window.py
+?? backend/charges/
+?? backend/core/tests_demo_kit.py
+?? backend/schedule/calendar/
+?? backend/schedule/department_settings/
+?? backend/schedule/exam_sessions/
+?? backend/schedule/management/commands/detect_presumed_absences.py
+?? backend/schedule/migrations/0003_academiccalendarentry.py
+?? backend/schedule/migrations/0004_room_department.py
+?? backend/schedule/migrations/0005_teacherabsence.py
+?? backend/schedule/migrations/0006_teacherworkloadprofile.py
+?? backend/schedule/migrations/0007_exam_session.py
+?? backend/schedule/migrations/0008_department_settings.py
+?? backend/schedule/migrations/0009_debtsessionchoice.py
+?? backend/schedule/reports/
+?? backend/schedule/teacher_absences/
+?? backend/schedule/tests/test_calendar.py
+?? backend/schedule/tests/test_department_settings.py
+?? backend/schedule/tests/test_exams.py
+?? backend/schedule/tests/test_reports.py
+?? backend/schedule/tests/test_room_rules.py
+?? backend/schedule/tests/test_teacher_absences.py
+?? backend/schedule/tests/test_warnings.py
+?? docs/DEMO_KIT.md
+?? frontend/src/charges/
+?? frontend/src/components/attendance/
+?? frontend/src/schedule/calendar/CalendarPanel.jsx
+?? frontend/src/schedule/exams/
+?? frontend/src/schedule/pages/DepartmentSettingsPage.jsx
+?? frontend/src/schedule/pages/TeacherAbsencesPage.jsx
+?? frontend/src/schedule/reports/
+?? mobile/
+
+=== git diff --stat ===
+warning: in the working copy of 'backend/academic_structure/views.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/conflict_detection/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/constants.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/events.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/makeup_sessions/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/publication/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/serializers.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/sessions/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/tests/test_maintenance.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/tests/test_move.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/tests/test_publication.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/tests/test_sessions.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/tests/test_timetable.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/timetable/services.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/urls.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/schedule/views.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/src/schedule/ScheduleSpace.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/src/schedule/routes.test.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/src/schedule/services/api.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'frontend/src/schedule/sessions/SessionForm.jsx', LF will be replaced by CRLF the next time Git touches it
+ backend/academic_structure/models.py               |   64 +
+ backend/academic_structure/serializers.py          |   57 +
+ backend/academic_structure/urls.py                 |    2 +
+ backend/academic_structure/views.py                |  103 +-
+ backend/attendance/constants.py                    |   22 +-
+ backend/attendance/exceptions.py                   |   10 +
+ backend/attendance/models.py                       |   76 +
+ backend/attendance/qr.py                           |    2 +-
+ backend/attendance/serializers.py                  |   36 +-
+ backend/attendance/services/alerts.py              |   57 +-
+ backend/attendance/services/attendance.py          |  244 ++-
+ backend/attendance/services/counters.py            |   33 +-
+ backend/attendance/services/justifications.py      |   23 +-
+ backend/attendance/services/pdf.py                 |   32 +-
+ backend/attendance/tests/base.py                   |    3 +-
+ backend/attendance/tests/test_counters_alerts.py   |   39 +-
+ backend/attendance/tests/test_exclusion.py         |    2 +
+ backend/attendance/tests/test_integration_p1.py    |    2 +-
+ backend/attendance/tests/test_justifications.py    |   20 +-
+ backend/attendance/tests/test_qr_attendance.py     |   20 +-
+ backend/attendance/tests/test_read_scope.py        |    8 +-
+ backend/attendance/tests/test_reports.py           |    2 +-
+ backend/attendance/urls.py                         |    1 +
+ backend/attendance/views.py                        |   66 +-
+ backend/config/settings.py                         |    1 +
+ backend/config/urls.py                             |    2 +
+ backend/core/management/commands/seed_demo.py      | 1567 +++++++++++++++-----
+ backend/organization/tests.py                      |   14 +-
+ backend/schedule/conflict_detection/services.py    |  432 +++++-
+ backend/schedule/constants.py                      |  123 +-
+ backend/schedule/events.py                         |   41 +
+ backend/schedule/makeup_sessions/services.py       |   23 +-
+ backend/schedule/publication/services.py           |  116 +-
+ backend/schedule/serializers.py                    |  171 ++-
+ backend/schedule/sessions/services.py              |  103 +-
+ backend/schedule/tests/base.py                     |    6 +-
+ backend/schedule/tests/test_integration.py         |   77 +-
+ backend/schedule/tests/test_maintenance.py         |    2 +-
+ backend/schedule/tests/test_move.py                |   23 +-
+ backend/schedule/tests/test_publication.py         |  187 ++-
+ backend/schedule/tests/test_sessions.py            |    2 +-
+ backend/schedule/tests/test_timetable.py           |   12 +-
+ backend/schedule/timetable/services.py             |    8 +-
+ backend/schedule/urls.py                           |   27 +
+ backend/schedule/views.py                          |  607 +++++++-
+ frontend/src/App.jsx                               |   34 +-
+ frontend/src/context/AuthContext.jsx               |    9 +-
+ frontend/src/layouts/NotificationBell.jsx          |   76 +-
+ frontend/src/layouts/navigation.js                 |   22 +
+ frontend/src/pages/attendance/AttendanceQrPage.jsx |   21 +-
+ .../src/pages/attendance/AttendanceReportsPage.jsx |   65 +-
+ .../src/pages/attendance/AttendanceScanPage.jsx    |  122 +-
+ frontend/src/schedule/ScheduleSpace.jsx            |   49 +
+ frontend/src/schedule/components/ScheduleUi.jsx    |   37 +
+ frontend/src/schedule/pages/ScheduleAdminPage.jsx  |   25 +-
+ frontend/src/schedule/pages/TimetablePage.jsx      |   40 +
+ frontend/src/schedule/routes.js                    |    5 +
+ frontend/src/schedule/routes.test.js               |   36 +-
+ frontend/src/schedule/services/api.js              |   81 +-
+ frontend/src/schedule/sessions/SessionForm.jsx     |   79 +-
+ frontend/src/services/attendanceApi.js             |   19 +-
+ frontend/src/services/notificationsApi.js          |    3 +-
+ frontend/src/services/resourcesApi.js              |   11 +-
+ 63 files changed, 4596 insertions(+), 606 deletions(-)
+
+=== branch/head ===
+finly
+9d9557a
+
+=== captured 2026-12-05 06:53:32 ===
