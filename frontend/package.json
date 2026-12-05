@@ -16,6 +16,7 @@
     "mobile:build": "npm run build && npx cap sync android"
   },
   "dependencies": {
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.544.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",

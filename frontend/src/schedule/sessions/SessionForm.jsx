@@ -231,7 +231,7 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
       {correction ? (
         <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          Seance publiee et verrouillee : la correction (N2/N3) exige un motif et sera notifiee a l'enseignant et aux
+          Séance publiée et verrouillée : la correction (N2/N3) exige un motif et sera notifiee a l'enseignant et aux
           etudiants.
         </p>
       ) : null}
@@ -270,7 +270,7 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
           </select>
         </label>
         <label className="field">
-          Type de seance
+          Type de séance
           <select value={form.session_type} onChange={update("session_type")}>
             {SESSION_TYPES.map(([value, label]) => (
               <option key={value} value={value}>
@@ -284,7 +284,7 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
           <input type="date" value={form.date} onChange={update("date")} required />
         </label>
         <label className="field">
-          Creneau (grille officielle)
+          Créneau (grille officielle)
           <select
             value={`${form.start_time}-${form.end_time}`}
             onChange={(event) => {
@@ -308,7 +308,7 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
           </select>
         </label>
         <label className="field">
-          Salle {freeRooms ? <span className="text-xs text-slate-500">(libres sur ce creneau marquees)</span> : null}
+          Salle {freeRooms ? <span className="text-xs text-slate-500">(libres sur ce créneau marquées)</span> : null}
           <select value={form.room} onChange={update("room")} required>
             <option value="">Choisir...</option>
             {rooms.map((room) => {
@@ -351,17 +351,17 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
         ) : null}
       </div>
 
-      <ConflictList conflicts={conflicts} title={checked === "conflict" ? "Ce creneau est en conflit :" : undefined} />
+      <ConflictList conflicts={conflicts} title={checked === "conflict" ? "Ce créneau est en conflit :" : undefined} />
       <SuggestionList suggestions={suggestions} onApply={applySuggestion} />
       <WarningList warnings={warnings} />
       {checked === "ok" ? <p className="text-sm text-emerald-800">Aucun conflit sur ce creneau.</p> : null}
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy || !ready}>
-          {busy ? "Enregistrement..." : editing ? "Enregistrer" : "Creer la seance"}
+          {busy ? "Enregistrement..." : editing ? "Enregistrer" : "Créer la séance"}
         </button>
         <button type="button" className="btn-secondary" onClick={check} disabled={!ready}>
-          Verifier les conflits
+          Vérifier les conflits
         </button>
         {onCancel ? (
           <button type="button" className="btn-secondary" onClick={onCancel}>

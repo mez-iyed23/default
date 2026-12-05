@@ -78,7 +78,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
     <p className="text-sm text-slate-600">
       Semaine du {formatDate(week.week_start)} au {formatDate(week.week_end)} - {week.count} seance(s)
       {onDropMove && allSessions.some(canDrag) ? (
-        <span className="drag-hint"> - glissez une seance vers un autre creneau (ou bouton « Deplacer »)</span>
+        <span className="drag-hint"> - glissez une séance vers un autre créneau (ou bouton « Déplacer »)</span>
       ) : null}
     </p>
   );
@@ -86,7 +86,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
     return (
       <>
         {summary}
-        <EmptyState title="Aucune seance cette semaine" description="Changez de semaine ou de filtres." />
+        <EmptyState title="Aucune séance cette semaine" description="Changez de semaine ou de filtres." />
       </>
     );
   }
@@ -114,9 +114,9 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
   const hoverLabel = !dragging
     ? ""
     : !hover
-      ? "Choisissez un creneau de destination."
+      ? "Choisissez un créneau de destination."
       : hover.conflicts.length
-        ? `Cible ${formatDate(hover.target.date)} ${hover.target.start_time} : conflit, depot refuse (${describeLocalConflicts(
+        ? `Cible ${formatDate(hover.target.date)} ${hover.target.start_time} : conflit, dépôt refusé (${describeLocalConflicts(
             hover.conflicts,
           )}).`
         : `Cible ${formatDate(hover.target.date)} ${hover.target.start_time} - ${hover.target.end_time} : depot possible.`;
@@ -132,7 +132,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
     if (!placements.length) {
       return (
         <p className="drop-zones__status">
-          Aucun creneau officiel de {duration} min ce jour - utilisez « Deplacer ».
+          Aucun créneau officiel de {duration} min ce jour - utilisez « Déplacer ».
         </p>
       );
     }
@@ -162,7 +162,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
                 if (current || invalid) {
                   // Cible refusee : l'apercu doit tout de meme la designer.
                   if (hover?.key !== key) setHover({ key, target, conflicts });
-                  return; // pas de preventDefault : depot refuse
+                  return; // pas de preventDefault : dépôt refusé
                 }
                 event.preventDefault();
                 event.dataTransfer.dropEffect = "move";

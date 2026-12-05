@@ -65,20 +65,20 @@ export default function TeacherAbsencesPage({ profile }) {
         {loading ? (
           <p className="text-sm text-slate-500">Chargement...</p>
         ) : !data?.results?.length ? (
-          <EmptyState title="Aucune absence" description="Aucune absence declaree ou presumee dans votre perimetre." />
+          <EmptyState title="Aucune absence" description="Aucune absence déclarée ou présumée dans votre perimetre." />
         ) : (
           <>
             {isAdmin ? (
               <p className="text-sm text-slate-600">
-                {data.open_count} absence(s) en attente de decision. Une absence est presumee lorsque la feuille de
-                presence n'est pas ouverte 15 minutes apres le debut de la seance.
+                {data.open_count} absence(s) en attente de decision. Une absence est présumée lorsque la feuille de
+                présence n'est pas ouverte 15 minutes après le début de la seance.
               </p>
             ) : null}
             <div className="table-scroll">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Seance</th>
+                    <th>Séance</th>
                     <th>Enseignant</th>
                     <th>Origine</th>
                     <th>Statut</th>
@@ -129,7 +129,7 @@ export default function TeacherAbsencesPage({ profile }) {
                                       onClick={() =>
                                         run(
                                           () => scheduleApi.decideAbsence(row.id, "CONFIRM", reasonFor(row.id)),
-                                          "Absence confirmee : la seance est annulee et les etudiants sont notifies.",
+                                          "Absence confirmée : la séance est annulée et les étudiants sont notifies.",
                                         )
                                       }
                                     >
@@ -141,7 +141,7 @@ export default function TeacherAbsencesPage({ profile }) {
                                       onClick={() =>
                                         run(
                                           () => scheduleApi.decideAbsence(row.id, "CLEAR", reasonFor(row.id)),
-                                          "Absence levee : la seance est maintenue.",
+                                          "Absence levée : la séance est maintenue.",
                                         )
                                       }
                                     >

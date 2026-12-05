@@ -14,6 +14,7 @@ import PageHeader from "../components/ui/PageHeader";
 import { Alert, Card } from "../design_system";
 import { formatDateHeure } from "../components/resources/format";
 import { useAuth } from "../context/AuthContext";
+import PilotageCharts from "../components/dashboard/PilotageCharts";
 import UserProfileCard from "../layouts/UserProfileCard";
 import { mesAlertes, mesCompteurs } from "../services/attendanceApi";
 import { listerNotifications } from "../services/notificationsApi";
@@ -301,6 +302,8 @@ export default function DashboardPage() {
           {erreurPlanning}
         </Alert>
       ) : null}
+
+      {activeRole === "N1" || activeRole === "N2" ? <PilotageCharts role={activeRole} /> : null}
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 xl:grid-cols-[260px_minmax(0,1fr)_300px]">
         <aside className="hidden min-w-0 xl:block">

@@ -7,9 +7,9 @@ import { formatDate } from "../components/ScheduleUi";
 const KINDS = [
   ["HOLIDAY", "Jour ferie"],
   ["VACATION", "Vacances"],
-  ["RAMADAN", "Periode de Ramadan"],
-  ["EXAM", "Periode d'examens"],
-  ["OTHER", "Autre periode"],
+  ["RAMADAN", "Période de Ramadan"],
+  ["EXAM", "Période d'examens"],
+  ["OTHER", "Autre période"],
 ];
 
 const KIND_LABEL = Object.fromEntries(KINDS);
@@ -74,7 +74,7 @@ export default function CalendarPanel({ canWrite = true }) {
         academic_year: Number(yearId),
         end_date: form.end_date || form.start_date,
       });
-      setNotice("Periode ajoutee au calendrier academique.");
+      setNotice("Période ajoutée au calendrier academique.");
       setForm({ kind: "HOLIDAY", label: "", start_date: "", end_date: "", blocks_sessions: true });
       await load();
     } catch (err) {
@@ -86,7 +86,7 @@ export default function CalendarPanel({ canWrite = true }) {
     setError(null);
     try {
       await scheduleApi.deleteCalendarEntry(id);
-      setNotice("Periode supprimee du calendrier.");
+      setNotice("Période supprimée du calendrier.");
       await load();
     } catch (err) {
       setError(err.message);
@@ -116,19 +116,19 @@ export default function CalendarPanel({ canWrite = true }) {
         <p className="text-sm text-slate-500">Chargement...</p>
       ) : entries.length === 0 ? (
         <EmptyState
-          title="Aucune periode"
-          description="Ajoutez les jours feries, vacances et la periode de Ramadan pour cette annee."
+          title="Aucune période"
+          description="Ajoutez les jours fériés, vacances et la période de Ramadan pour cette annee."
         />
       ) : (
         <div className="table-scroll">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Periode</th>
+                <th>Période</th>
                 <th>Type</th>
                 <th>Du</th>
                 <th>Au</th>
-                <th>Seances</th>
+                <th>Séances</th>
                 {canWrite ? <th>Actions</th> : null}
               </tr>
             </thead>
@@ -205,7 +205,7 @@ export default function CalendarPanel({ canWrite = true }) {
                 checked={form.blocks_sessions}
                 onChange={(event) => setForm({ ...form, blocks_sessions: event.target.checked })}
               />
-              Interdit les seances
+              Interdit les séances
             </label>
             <button type="submit" className="btn-primary btn-small" disabled={!yearId}>
               Ajouter

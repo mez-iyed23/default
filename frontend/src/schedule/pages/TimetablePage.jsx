@@ -170,8 +170,8 @@ export default function TimetablePage({ profile }) {
     setDialog(null);
     setMoveConflicts([]);
     setNotice(
-      `Seance deplacee au ${formatDate(session.date)} ${session.start_time}-${session.end_time}${
-        session.status === "PUBLISHED" ? " ; enseignant et etudiants notifies." : "."
+      `Séance déplacée au ${formatDate(session.date)} ${session.start_time}-${session.end_time}${
+        session.status === "PUBLISHED" ? " ; enseignant et étudiants notifies." : "."
       }`,
     );
     load();
@@ -181,8 +181,8 @@ export default function TimetablePage({ profile }) {
     setMoveConflicts(result.conflicts || []);
     setError(
       result.conflicts?.length
-        ? "Deplacement refuse : la seance est restee a sa place d'origine."
-        : `Deplacement refuse : ${result.message}. La seance est restee a sa place d'origine.`,
+        ? "Déplacement refusé : la séance est restee a sa place d'origine."
+        : `Déplacement refusé : ${result.message}. La séance est restee a sa place d'origine.`,
     );
   };
 
@@ -246,7 +246,7 @@ export default function TimetablePage({ profile }) {
           onClick={() => setDialog({ type: "move", session })}
           title="Choisir un nouveau jour et une nouvelle heure (alternative au glisser-deposer)"
         >
-          Deplacer
+          Déplacer
         </button>,
       );
     }
@@ -346,7 +346,7 @@ export default function TimetablePage({ profile }) {
               className="btn-secondary btn-small"
               disabled={exporting || (view === "semester" && !filters.semester)}
               onClick={exportCalendar}
-              title="Seances publiees (et annulations) au format agenda .ics"
+              title="Séances publiees (et annulations) au format agenda .ics"
             >
               {exporting ? "Export..." : "Exporter (.ics)"}
             </button>
@@ -373,7 +373,7 @@ export default function TimetablePage({ profile }) {
         {isTeacher ? (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />
-            Uniquement mes seances
+            Uniquement mes séances
           </label>
         ) : null}
 
@@ -474,10 +474,10 @@ export default function TimetablePage({ profile }) {
               <select value={filters.status} onChange={setFilter("status")}>
                 <option value="">Tous</option>
                 <option value="DRAFT">Brouillon</option>
-                <option value="PUBLISHED">Publiee</option>
-                <option value="CANCELLED">Annulee</option>
+                <option value="PUBLISHED">Publiée</option>
+                <option value="CANCELLED">Annulée</option>
                 <option value="REQUESTED">Rattrapage demande</option>
-                <option value="REJECTED">Rattrapage refuse</option>
+                <option value="REJECTED">Rattrapage refusé</option>
               </select>
             </label>
           </div>
@@ -486,7 +486,7 @@ export default function TimetablePage({ profile }) {
 
       <Notice message={notice} onDismiss={() => setNotice(null)} />
       <ErrorBanner message={error} onDismiss={() => (setError(null), setMoveConflicts([]))} />
-      <ConflictList conflicts={moveConflicts} title="Conflit(s) avec le creneau vise - rien n'a ete modifie :" />
+      <ConflictList conflicts={moveConflicts} title="Conflit(s) avec le créneau vise - rien n'a été modifié :" />
 
       {loading ? (
         <p className="p-4 text-center text-sm text-slate-500">Chargement de l'emploi du temps...</p>
@@ -502,7 +502,7 @@ export default function TimetablePage({ profile }) {
       ) : !filters.semester ? (
         <EmptyState
           title="Choisissez un parcours et un semestre"
-          description="La vue semestrielle regroupe les seances du semestre, semaine par semaine."
+          description="La vue semestrielle regroupe les séances du semestre, semaine par semaine."
         />
       ) : (
         <SemesterView data={semesterData} renderActions={renderActions} />
@@ -510,18 +510,18 @@ export default function TimetablePage({ profile }) {
 
       {dialog?.type === "attendance" ? (
         <Modal title={`Appel - ${dialog.session.module_name} (${dialog.session.start_time})`} onClose={() => setDialog(null)}>
-          {/* Integration P3 : la feuille est ouverte a partir de la seance (timetable_session_id). */}
+          {/* Integration P3 : la feuille est ouverte à partir de la séance (timetable_session_id). */}
           <TeacherAttendancePage timetableSession={dialog.session} />
         </Modal>
       ) : null}
       {dialog?.type === "edit" ? (
-        <Modal title={dialog.session.status === "PUBLISHED" ? "Corriger une seance publiee" : "Modifier la seance"} onClose={() => setDialog(null)}>
-          <SessionForm session={dialog.session} onSaved={() => done("Seance enregistree.")} onCancel={() => setDialog(null)} />
+        <Modal title={dialog.session.status === "PUBLISHED" ? "Corriger une séance publiée" : "Modifier la séance"} onClose={() => setDialog(null)}>
+          <SessionForm session={dialog.session} onSaved={() => done("Séance enregistree.")} onCancel={() => setDialog(null)} />
         </Modal>
       ) : null}
       {dialog?.type === "move" ? (
         <Modal
-          title={dialog.session.can_move?.requires_reason ? "Corriger le creneau d'une seance publiee" : "Deplacer la seance"}
+          title={dialog.session.can_move?.requires_reason ? "Corriger le créneau d'une séance publiée" : "Déplacer la séance"}
           onClose={() => setDialog(null)}
         >
           <MoveDialog
@@ -547,7 +547,7 @@ export default function TimetablePage({ profile }) {
         </Modal>
       ) : null}
       {dialog?.type === "cancel" || dialog?.type === "reject" ? (
-        <Modal title={dialog.type === "cancel" ? "Annuler la seance" : "Refuser le rattrapage"} onClose={() => setDialog(null)}>
+        <Modal title={dialog.type === "cancel" ? "Annuler la séance" : "Refuser le rattrapage"} onClose={() => setDialog(null)}>
           <form
             className="flex flex-col gap-3"
             onSubmit={(event) => {
@@ -557,7 +557,7 @@ export default function TimetablePage({ profile }) {
                   dialog.type === "cancel"
                     ? scheduleApi.cancelSession(dialog.session.id, dialog.reason)
                     : scheduleApi.decideMakeup(dialog.session.id, "REJECT", dialog.reason),
-                dialog.type === "cancel" ? "Seance annulee ; enseignant et etudiants notifies." : "Rattrapage refuse.",
+                dialog.type === "cancel" ? "Séance annulée ; enseignant et étudiants notifies." : "Rattrapage refuse.",
               );
             }}
           >
@@ -585,7 +585,7 @@ export default function TimetablePage({ profile }) {
               event.preventDefault();
               run(
                 () => scheduleApi.declareAbsence(dialog.session.id, dialog.reason),
-                "Absence declaree : N1 est notifie et statuera sur la seance.",
+                "Absence déclarée : N1 est notifie et statuera sur la seance.",
               );
             }}
           >
@@ -623,7 +623,7 @@ function SemesterView({ data, renderActions }) {
         <ScheduleStatus status={data.semester.published ? "PUBLISHED" : "DRAFT"} />
       </div>
       {data.weeks.length === 0 ? (
-        <EmptyState title="Aucune seance" description="Aucune seance ne correspond a ces filtres pour ce semestre." />
+        <EmptyState title="Aucune séance" description="Aucune séance ne correspond a ces filtres pour ce semestre." />
       ) : (
         data.weeks.map((week) => (
           <div key={week.week_start} className="card">

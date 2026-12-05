@@ -116,7 +116,7 @@ function WishSheet({ campaign, modules, onSaved }) {
     setError(null);
     setNotice(null);
     if (submitFlag && choices.length < 3) {
-      setError("Une fiche soumise doit contenir au moins 3 voeux classes.");
+      setError("Une fiche soumise doit contenir au moins 3 vœux classes.");
       return;
     }
     if (choices.some((item) => !item.module)) {
@@ -136,7 +136,7 @@ function WishSheet({ campaign, modules, onSaved }) {
         unavailable_slots: unavailable,
         submit: submitFlag,
       });
-      setNotice(submitFlag ? "Fiche de voeux soumise." : "Brouillon enregistre.");
+      setNotice(submitFlag ? "Fiche de vœux soumise." : "Brouillon enregistre.");
       await load();
       onSaved?.();
     } catch (err) {
@@ -152,9 +152,9 @@ function WishSheet({ campaign, modules, onSaved }) {
     <div className="card flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-semibold">Ma fiche de voeux - {campaign.title}</h2>
+          <h2 className="text-lg font-semibold">Ma fiche de vœux - {campaign.title}</h2>
           <p className="text-xs text-slate-500">
-            Cloture le {formatDate(campaign.closes_at)} - etat :{" "}
+            Clôture le {formatDate(campaign.closes_at)} - etat :{" "}
             {sheet?.status ? <Badge map={{ SUBMITTED: ["Soumise", "bg-emerald-100 text-emerald-800"], DRAFT: ["Brouillon", "bg-slate-100 text-slate-700"] }} value={sheet.status} /> : "non commencee"}
           </p>
         </div>
@@ -165,7 +165,7 @@ function WishSheet({ campaign, modules, onSaved }) {
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <p className="text-sm text-slate-600">
-        Classez au moins 3 voeux. Vous pouvez modifier la fiche jusqu'a la cloture de la campagne.
+        Classez au moins 3 voeux. Vous pouvez modifier la fiche jusqu'à la clôture de la campagne.
       </p>
 
       <div className="table-scroll">
@@ -175,7 +175,7 @@ function WishSheet({ campaign, modules, onSaved }) {
               <th>Rang</th>
               <th>Module</th>
               <th>Type</th>
-              <th>Seances / semaine</th>
+              <th>Séances / semaine</th>
               <th aria-label="Actions" />
             </tr>
           </thead>
@@ -185,7 +185,7 @@ function WishSheet({ campaign, modules, onSaved }) {
                 <td>{item.rank}</td>
                 <td>
                   <select
-                    aria-label={`Module du voeu ${item.rank}`}
+                    aria-label={`Module du vœu ${item.rank}`}
                     value={item.module}
                     onChange={(event) => updateChoice(index, { module: event.target.value })}
                     disabled={closed}
@@ -201,7 +201,7 @@ function WishSheet({ campaign, modules, onSaved }) {
                 </td>
                 <td>
                   <select
-                    aria-label={`Type du voeu ${item.rank}`}
+                    aria-label={`Type du vœu ${item.rank}`}
                     value={item.session_type}
                     onChange={(event) => updateChoice(index, { session_type: event.target.value })}
                     disabled={closed}
@@ -213,7 +213,7 @@ function WishSheet({ campaign, modules, onSaved }) {
                 </td>
                 <td>
                   <input
-                    aria-label={`Seances hebdomadaires du voeu ${item.rank}`}
+                    aria-label={`Séances hebdomadaires du vœu ${item.rank}`}
                     type="number"
                     min="1"
                     max="10"
@@ -238,7 +238,7 @@ function WishSheet({ campaign, modules, onSaved }) {
             {!choices.length ? (
               <tr>
                 <td colSpan="5" className="text-sm text-slate-500">
-                  Aucun voeu enregistre pour le moment.
+                  Aucun vœu enregistré pour le moment.
                 </td>
               </tr>
             ) : null}
@@ -248,7 +248,7 @@ function WishSheet({ campaign, modules, onSaved }) {
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-secondary btn-small" onClick={addChoice} disabled={closed}>
-          Ajouter un voeu
+          Ajouter un vœu
         </button>
       </div>
 
@@ -376,10 +376,10 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
           <button
             type="button"
             className="btn-secondary btn-small"
-            onClick={() => run(() => chargesApi.generate(campaign.id), "Propositions generees a partir des voeux.")}
+            onClick={() => run(() => chargesApi.generate(campaign.id), "Propositions générées a partir des voeux.")}
             disabled={busy}
           >
-            Generer les propositions
+            Générer les propositions
           </button>
           <button
             type="button"
@@ -392,7 +392,7 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
           <button
             type="button"
             className="btn-secondary btn-small"
-            onClick={() => run(() => chargesApi.confirm(campaign.id, []), "Toutes les propositions ont ete confirmees.")}
+            onClick={() => run(() => chargesApi.confirm(campaign.id, []), "Toutes les propositions ont été confirmees.")}
             disabled={busy}
           >
             Tout confirmer
@@ -406,7 +406,7 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
       {!proposals.length ? (
         <EmptyState
           title="Aucune proposition"
-          description="Ajoutez des besoins puis lancez la generation a partir des voeux soumis."
+          description="Ajoutez des besoins puis lancez la génération a partir des vœux soumis."
         />
       ) : (
         <div className="table-scroll">
@@ -417,9 +417,9 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
                 <th>Module</th>
                 <th>Type</th>
                 <th>Enseignant</th>
-                <th>Seances</th>
+                <th>Séances</th>
                 <th>Source</th>
-                <th>Etat</th>
+                <th>État</th>
                 <th>Ajuster</th>
               </tr>
             </thead>
@@ -431,7 +431,7 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
                     <td>
                       <input
                         type="checkbox"
-                        aria-label={`Selectionner ${proposal.module_name}`}
+                        aria-label={`Sélectionner ${proposal.module_name}`}
                         checked={selected.includes(proposal.id)}
                         onChange={() => toggle(proposal.id)}
                         disabled={!editable}
@@ -502,7 +502,7 @@ function ProposalBoard({ campaign, candidates, modules, onChanged }) {
             </select>
           </label>
           <label className="field">
-            Seances
+            Séances
             <input
               type="number"
               min="1"
@@ -596,7 +596,7 @@ function Dashboard({ campaign }) {
               <th>Total</th>
               <th>Reference</th>
               <th>Ecart</th>
-              <th>Etat</th>
+              <th>État</th>
             </tr>
           </thead>
           <tbody>
@@ -748,7 +748,7 @@ function CampaignAdmin({ campaign, modules, candidates, onChanged }) {
             </select>
           </label>
           <label className="field">
-            Seances / semaine
+            Séances / semaine
             <input
               type="number"
               min="1"
@@ -780,8 +780,8 @@ function CampaignAdmin({ campaign, modules, candidates, onChanged }) {
               <thead>
                 <tr>
                   <th>Enseignant</th>
-                  <th>Etat</th>
-                  <th>Voeux</th>
+                  <th>État</th>
+                  <th>Vœux</th>
                   <th>Creneaux preferes</th>
                   <th>Creneaux indisponibles</th>
                 </tr>
@@ -919,14 +919,14 @@ export default function ChargesPage() {
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <div className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Campagne de voeux</h2>
+        <h2 className="text-lg font-semibold">Campagne de vœux</h2>
         {!activeCampaigns.length ? (
           <EmptyState
             title="Aucune campagne"
             description={
               isAdmin
-                ? "Creez une campagne pour ouvrir la saisie des voeux du departement."
-                : "Votre departement n'a pas encore de campagne de voeux."
+                ? "Créez une campagne pour ouvrir la saisie des vœux du departement."
+                : "Votre département n'a pas encore de campagne de voeux."
             }
           />
         ) : (
@@ -991,7 +991,7 @@ export default function ChargesPage() {
                 value={form.title}
                 onChange={(event) => setForm({ ...form, title: event.target.value })}
                 required
-                placeholder="Voeux de charges 2026-2027"
+                placeholder="Vœux de charges 2026-2027"
               />
             </label>
             <label className="field">
@@ -1004,7 +1004,7 @@ export default function ChargesPage() {
               />
             </label>
             <label className="field">
-              Cloture
+              Clôture
               <input
                 type="datetime-local"
                 value={form.closes_at}

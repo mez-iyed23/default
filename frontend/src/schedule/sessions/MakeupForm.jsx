@@ -50,9 +50,9 @@ export default function MakeupForm({ original, isAdmin, onSaved, onCancel }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <p className="text-sm text-slate-600">
-        Seance annulee : {original.module_name} du {formatDate(original.date)} ({original.start_time} -{" "}
+        Séance annulée : {original.module_name} du {formatDate(original.date)} ({original.start_time} -{" "}
         {original.end_time}), {original.group}.{" "}
-        {isAdmin ? "Le rattrapage sera publie immediatement." : "Votre demande sera soumise au responsable (N1)."}
+        {isAdmin ? "Le rattrapage sera publié immediatement." : "Votre demande sera soumise au responsable (N1)."}
       </p>
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -62,7 +62,7 @@ export default function MakeupForm({ original, isAdmin, onSaved, onCancel }) {
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="field">
-            Debut
+            Début
             <input type="time" value={form.start_time} onChange={update("start_time")} required />
           </label>
           <label className="field">

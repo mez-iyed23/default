@@ -12,7 +12,7 @@ export const SCHEDULE_ROUTES = [
   { to: "/emploi-du-temps/salles", label: "Salles", roles: ["A2", "N1", "N2", "N3"] },
   { to: "/emploi-du-temps/absences", label: "Absences enseignants", roles: ["A2", "N1", "N2", "N3"] },
   { to: "/emploi-du-temps/rapports", label: "Rapports", roles: ["N1", "N2", "N3"] },
-  { to: "/emploi-du-temps/parametres", label: "Parametrage", roles: ["N1", "N2", "N3"] },
+  { to: "/emploi-du-temps/parametres", label: "Paramétrage", roles: ["N1", "N2", "N3"] },
   { to: "/emploi-du-temps/dettes", label: "Mes modules en dette", roles: ["A1"] },
 ];
 

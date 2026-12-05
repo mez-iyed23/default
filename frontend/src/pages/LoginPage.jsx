@@ -7,12 +7,12 @@ import { useAuth } from "../context/AuthContext";
 import { getApiBaseUrl, getConfiguredServerUrl, setConfiguredServerUrl } from "../services/api";
 
 const COMPTES_DEMO = [
-  { role: "A1", matricule: "ETU-2026-014", label: "?tudiant (014)" },
-  { role: "A1", matricule: "ETU-2026-015", label: "?tudiant seuil (015)" },
+  { role: "A1", matricule: "ETU-2026-014", label: "Étudiant (014)" },
+  { role: "A1", matricule: "ETU-2026-015", label: "Étudiant seuil (015)" },
   { role: "A2", matricule: "ENS-0042", label: "Enseignant" },
   { role: "A3", matricule: "A3-LOGISTIQUE", label: "Support A3" },
-  { role: "N1", matricule: "N1-DEPARTEMENT", label: "D?partement N1" },
-  { role: "N2", matricule: "N2-FACULTE", label: "Facult? N2" },
+  { role: "N1", matricule: "N1-DEPARTEMENT", label: "Département N1" },
+  { role: "N2", matricule: "N2-FACULTE", label: "Faculté N2" },
   { role: "N3", matricule: "N3-RECTORAT", label: "Rectorat N3" },
 ];
 

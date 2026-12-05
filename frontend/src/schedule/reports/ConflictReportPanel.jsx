@@ -41,7 +41,7 @@ export default function ConflictReportPanel() {
           <input type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
         </label>
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Analyse..." : "Generer le rapport"}
+          {busy ? "Analyse..." : "Générer le rapport"}
         </button>
       </form>
       {report ? (
@@ -62,7 +62,7 @@ export default function ConflictReportPanel() {
                   <tr>
                     <th>Date</th>
                     <th>Ressource</th>
-                    <th>Seances en chevauchement</th>
+                    <th>Séances en chevauchement</th>
                   </tr>
                 </thead>
                 <tbody>

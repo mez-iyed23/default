@@ -45,7 +45,7 @@ export const MESSAGES = {
     "nav.section.commun": "Commun",
 
     "nav./": "Vue d'ensemble",
-    "nav./charges": "Voeux et charges",
+    "nav./charges": "Vœux et charges",
     "nav./emploi-du-temps": "Emploi du temps",
     "nav./emploi-du-temps/planification": "Planification",
     "nav./emploi-du-temps/examens": "Examens (EMD)",

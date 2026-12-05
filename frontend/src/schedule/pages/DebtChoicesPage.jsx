@@ -47,7 +47,7 @@ function ConflictCard({ debt, onChosen }) {
               className={conflict.chosen_session === conflict.debt_session ? "btn-primary btn-small" : "btn-secondary btn-small"}
               onClick={() => choose(conflict.debt_session)}
             >
-              Suivre la seance en dette
+              Suivre la séance en dette
             </button>
             <button
               type="button"
@@ -60,12 +60,12 @@ function ConflictCard({ debt, onChosen }) {
           </div>
           {conflict.chosen_session ? (
             <p className="text-xs text-emerald-700">
-              Choix enregistre : vous suivrez{" "}
-              {conflict.chosen_session === conflict.debt_session ? "la seance en dette" : "votre cohorte d'origine"} sur
-              ce creneau, chaque semaine.
+              Choix enregistré : vous suivrez{" "}
+              {conflict.chosen_session === conflict.debt_session ? "la séance en dette" : "votre cohorte d'origine"} sur
+              ce créneau, chaque semaine.
             </p>
           ) : (
-            <p className="text-xs text-amber-700">Aucun choix enregistre pour ce creneau.</p>
+            <p className="text-xs text-amber-700">Aucun choix enregistré pour ce creneau.</p>
           )}
         </div>
       ))}
@@ -105,7 +105,7 @@ export default function DebtChoicesPage() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-slate-600">
-        Pour chaque chevauchement, choisissez la seance que vous suivrez chaque semaine (RG-21). Ce choix s'applique
+        Pour chaque chevauchement, choisissez la séance que vous suivrez chaque semaine (RG-21). Ce choix s'applique
         a toute la serie hebdomadaire, pas seulement a la date affichee.
       </p>
       {debts.map((debt) => (

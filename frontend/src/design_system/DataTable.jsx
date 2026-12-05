@@ -117,9 +117,9 @@ export default function DataTable({
             {rows.map((row, index) => (
               <li key={cleLigne(row, index)} className="flex flex-col gap-2 p-3">
                 {colonneTitre ? (
-                  <p className="text-sm font-medium text-ink">
+                  <div className="text-sm font-medium text-ink">
                     {valeur(colonneTitre, row, index)}
-                  </p>
+                  </div>
                 ) : null}
                 {colonnesDetail.map((colonne) => (
                   <div

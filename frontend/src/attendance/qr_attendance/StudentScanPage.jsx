@@ -41,7 +41,7 @@ export default function StudentScanPage() {
 
       {result ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
-          <p className="font-semibold">Presence enregistree</p>
+          <p className="font-semibold">Presence enregistrée</p>
           <p className="mt-1">
             Module {result.module_label || result.module_id} - {result.registered} etudiant(s)
             enregistre(s).
@@ -51,7 +51,7 @@ export default function StudentScanPage() {
             onClick={() => setResult(null)}
             className="mt-3 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white"
           >
-            Scanner une autre seance
+            Scanner une autre séance
           </button>
         </div>
       ) : (

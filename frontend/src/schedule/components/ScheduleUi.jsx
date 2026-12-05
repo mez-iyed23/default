@@ -2,10 +2,10 @@
 
 const STATUS = {
   DRAFT: ["Brouillon", "bg-slate-200 text-slate-700"],
-  PUBLISHED: ["Publiee", "bg-emerald-100 text-emerald-800"],
-  CANCELLED: ["Annulee", "bg-rose-100 text-rose-800"],
+  PUBLISHED: ["Publiée", "bg-emerald-100 text-emerald-800"],
+  CANCELLED: ["Annulée", "bg-rose-100 text-rose-800"],
   REQUESTED: ["Rattrapage demande", "bg-amber-100 text-amber-800"],
-  REJECTED: ["Refusee", "bg-rose-100 text-rose-800"],
+  REJECTED: ["Refusée", "bg-rose-100 text-rose-800"],
   PENDING: ["En attente", "bg-amber-100 text-amber-800"],
 };
 
@@ -69,7 +69,7 @@ export function ConflictList({ conflicts, title }) {
   if (!conflicts?.length) return null;
   return (
     <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-      <p className="font-medium">{title || "Conflit(s) detecte(s) - rien n'a ete enregistre :"}</p>
+      <p className="font-medium">{title || "Conflit(s) detecte(s) - rien n'a été enregistré :"}</p>
       <ul className="mt-1 space-y-1">
         {conflicts.map((conflict) => (
           <li key={`${conflict.session_id}-${conflict.date}-${conflict.start_time}`}>
@@ -93,7 +93,7 @@ export function WarningList({ warnings }) {
   if (!warnings?.length) return null;
   return (
     <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
-      <p className="font-medium">Avertissements (la seance reste enregistrable) :</p>
+      <p className="font-medium">Avertissements (la séance reste enregistrable) :</p>
       <ul className="mt-1 list-disc space-y-1 ps-5">
         {warnings.map((warning) => (
           <li key={warning.code}>{warning.message}</li>
@@ -173,7 +173,7 @@ export function SessionCard({ session, actions }) {
         <p className="schedule-card__note">Rattrapage programme ou demande.</p>
       ) : null}
       {session.is_makeup && session.original ? (
-        <p className="schedule-card__note">Remplace la seance du {formatDate(session.original.date)}</p>
+        <p className="schedule-card__note">Remplace la séance du {formatDate(session.original.date)}</p>
       ) : null}
       {actions ? <div className="schedule-card__actions">{actions}</div> : null}
     </article>

@@ -75,7 +75,7 @@ export default function QrSessionPanel({ sessionId }) {
   }, [state]);
 
   if (!sessionId) {
-    return <EmptyState title="Aucune seance" description="Ouvrez d'abord la feuille de presence." />;
+    return <EmptyState title="Aucune séance" description="Ouvrez d'abord la feuille de presence." />;
   }
 
   return (
@@ -83,7 +83,7 @@ export default function QrSessionPanel({ sessionId }) {
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-semibold sm:text-xl">Presence par QR code</h1>
         <p className="text-xs text-slate-500">
-          Le code change toutes les 10 secondes et expire immediatement apres.
+          Le code change toutes les 10 secondes et expire immédiatement apres.
         </p>
       </header>
 

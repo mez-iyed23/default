@@ -13,7 +13,7 @@ import { scannerQr } from "../../services/attendanceApi";
 async function triggerHaptic() {
   try {
     const specifier = "@capacitor/haptics";
-    const mod = await import(specifier);
+    const mod = await import(/* @vite-ignore */ specifier);
     await mod.Haptics.impact({ style: mod.ImpactStyle.Medium });
   } catch {
     // Repli navigateur : courte vibration quand elle est supportée.
@@ -98,8 +98,7 @@ export default function AttendanceScanPage() {
     lastTokenRef.current = "";
     await stopScanner();
     try {
-      const specifier = "html5-qrcode";
-      const mod = await import(specifier);
+      const mod = await import("html5-qrcode");
       const Html5Qrcode = mod.Html5Qrcode;
       const scanner = new Html5Qrcode(regionIdRef.current);
       scannerRef.current = scanner;

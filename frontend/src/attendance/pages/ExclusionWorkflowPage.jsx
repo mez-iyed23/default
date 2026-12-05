@@ -40,7 +40,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
         reason: form.reason,
         group_label: form.group_label,
       });
-      setNotice("Proposition transmise a la faculte (N2).");
+      setNotice("Proposition transmise à la faculté (N2).");
       setForm({ student_id: "", module_id: "", reason: "", group_label: "" });
       await load();
     } catch (err) {
@@ -71,7 +71,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
       <header>
         <h1 className="text-lg font-semibold sm:text-xl">Exclusion d'examen</h1>
         <p className="text-xs text-slate-500">
-          Proposition par le departement (N1), decision par la faculte (N2).
+          Proposition par le département (N1), décision par la faculté (N2).
         </p>
       </header>
 
@@ -91,7 +91,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
               inputMode="numeric"
               value={form.student_id}
               onChange={(event) => setForm({ ...form, student_id: event.target.value })}
-              placeholder="Identifiant etudiant"
+              placeholder="Identifiant étudiant"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
             <input
@@ -122,13 +122,13 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
             disabled={busy}
             className="self-start rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            Transmettre a la faculte
+            Transmettre a la faculté
           </button>
         </form>
       ) : null}
 
       {cases.length === 0 ? (
-        <EmptyState title="Aucun dossier" description="Aucune exclusion enregistree pour le moment." />
+        <EmptyState title="Aucun dossier" description="Aucune exclusion enregistrée pour le moment." />
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
           {cases.map((item) => (
@@ -146,7 +146,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
               </div>
               <p className="text-sm text-slate-700">{item.reason}</p>
               <p className="text-xs text-slate-500">
-                Seances {item.total_sessions} - absences {item.absent_count} - justifiees{" "}
+                Séances {item.total_sessions} - absences {item.absent_count} - justifiees{" "}
                 {item.justified_count} - non justifiees {item.unjustified_count} - taux{" "}
                 {item.attendance_rate} %
               </p>
@@ -166,7 +166,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
                   Document officiel (PDF)
                 </button>
                 {item.decision_reason ? (
-                  <span className="text-slate-600">Motif de decision : {item.decision_reason}</span>
+                  <span className="text-slate-600">Motif de décision : {item.decision_reason}</span>
                 ) : null}
               </div>
 
@@ -178,7 +178,7 @@ export default function ExclusionWorkflowPage({ role = "N1" }) {
                     onChange={(event) =>
                       setDecisions({ ...decisions, [item.id]: event.target.value })
                     }
-                    placeholder="Motif de la decision (obligatoire pour un rejet)"
+                    placeholder="Motif de la décision (obligatoire pour un rejet)"
                     className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
                   <div className="flex gap-2">

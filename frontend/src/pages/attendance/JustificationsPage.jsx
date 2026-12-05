@@ -21,9 +21,16 @@ const STATUTS = {
 
 async function prendrePhotoCamera() {
   // Prefer Capacitor Camera on native Android/iOS.
+  let plugin;
   try {
     const specifier = "@capacitor/camera";
-    const { Camera: CapCamera, CameraResultType, CameraSource } = await import(specifier);
+    plugin = await import(/* @vite-ignore */ specifier);
+  } catch {
+    // Plugin absent (navigateur web) : repli sur le champ fichier avec capture.
+    throw new Error("CAMERA_FALLBACK");
+  }
+  try {
+    const { Camera: CapCamera, CameraResultType, CameraSource } = plugin;
     const photo = await CapCamera.getPhoto({
       quality: 80,
       allowEditing: false,

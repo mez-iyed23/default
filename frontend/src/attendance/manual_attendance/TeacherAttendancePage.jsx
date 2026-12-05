@@ -111,7 +111,7 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
           status: draft[student.student_id] || "PRESENT",
         }));
       if (!records.length) {
-        setNotice("Toutes les presences sont deja enregistrees.");
+        setNotice("Toutes les présences sont déjà enregistrees.");
         return;
       }
       const result = await attendanceApi.bulkMark(session.id, records);
@@ -150,8 +150,8 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
   if (!timetableSession && !sessionId) {
     return (
       <EmptyState
-        title="Seance indisponible"
-        description="Cette page doit etre ouverte depuis l'emploi du temps (P2) : la seance (module, parcours, niveau, creneau) est fournie par le module planning."
+        title="Séance indisponible"
+        description="Cette page doit être ouverte depuis l'emploi du temps (P2) : la séance (module, parcours, niveau, créneau) est fournie par le module planning."
       />
     );
   }
@@ -183,7 +183,7 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Rechercher un matricule ou un nom"
-          aria-label="Rechercher un etudiant"
+          aria-label="Rechercher un étudiant"
           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none"
         />
         <span className="whitespace-nowrap text-xs text-slate-500">
@@ -192,7 +192,7 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState title="Aucun etudiant" description="Aucun resultat pour cette recherche." />
+        <EmptyState title="Aucun étudiant" description="Aucun resultat pour cette recherche." />
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
           {filtered.map((student) => {
@@ -246,7 +246,7 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
           disabled={closed || busy || !session}
           className="rounded-lg bg-sky-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
         >
-          Confirmer les presences
+          Confirmer les présences
         </button>
         <button
           type="button"
@@ -257,7 +257,7 @@ export default function TeacherAttendancePage({ timetableSession, sessionId, onC
           Fermer la feuille
         </button>
       </div>
-      {closed ? <p className="text-xs text-slate-500">Cette feuille de presence est fermee.</p> : null}
+      {closed ? <p className="text-xs text-slate-500">Cette feuille de présence est fermee.</p> : null}
     </section>
   );
 }

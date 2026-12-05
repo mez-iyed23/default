@@ -3,8 +3,8 @@ import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react";
 const TONES = {
   info: {
     Icon: Info,
-    wrapper: "border-brand-200 bg-brand-50 text-brand-900",
-    icon: "text-brand-600",
+    wrapper: "border-info-100 bg-info-50 text-info-800",
+    icon: "text-info-600",
   },
   success: {
     Icon: CheckCircle2,

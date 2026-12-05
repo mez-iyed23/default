@@ -41,7 +41,7 @@ async function downloadPdf(path, params, fallbackName) {
   const response = await fetch(`${API_BASE_URL}${path}${qs(params)}`, { headers, credentials: "include" });
   if (!response.ok) {
     const payload = await response.json().catch(() => null);
-    throw new ApiError(payload?.error?.message || `Telechargement impossible (${response.status}).`, {
+    throw new ApiError(payload?.error?.message || `Téléchargement impossible (${response.status}).`, {
       status: response.status,
       data: payload,
     });
@@ -98,7 +98,7 @@ export const scheduleApi = {
   // Rattrapages
   requestMakeup: (id, body) => call(`/schedule/sessions/${id}/makeup/`, { method: "POST", body }),
   decideMakeup: (id, action, reason = "") =>
-    call(`/schedule/sessions/${id}/makeup-decision/`, { method: "POST", body: { action, reason } }),
+    call(`/schedule/sessions/${id}/makeup-décision/`, { method: "POST", body: { action, reason } }),
 
   // CDC M3 : absences enseignants
   teacherAbsences: () => call("/schedule/teacher-absences/"),
@@ -107,7 +107,7 @@ export const scheduleApi = {
   regularizeAbsence: (id, reason) =>
     call(`/schedule/teacher-absences/${id}/regularize/`, { method: "POST", body: { reason } }),
   decideAbsence: (id, action, reason = "") =>
-    call(`/schedule/teacher-absences/${id}/decision/`, { method: "POST", body: { action, reason } }),
+    call(`/schedule/teacher-absences/${id}/décision/`, { method: "POST", body: { action, reason } }),
 
   // CDC M1 / RG-02 : grille horaire officielle (normale ou Ramadan, pause du
   // departement) et calendrier academique. `date` selectionne la grille Ramadan.

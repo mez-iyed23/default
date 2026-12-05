@@ -114,7 +114,7 @@ export default function TeacherSessionsPage() {
           <input type="number" min="1" max="8" value={form.level} onChange={update("level")} />
         </label>
         <label className="field">
-          Creneau
+          Créneau
           <input value={form.slot} onChange={update("slot")} placeholder="ex. 08h-09h30" maxLength={32} />
         </label>
         <label className="field">
@@ -128,7 +128,7 @@ export default function TeacherSessionsPage() {
 
       <div className="rounded-xl border border-slate-200 bg-white p-4">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">Mes feuilles de presence</h2>
+          <h2 className="text-sm font-semibold">Mes feuilles de présence</h2>
           <button type="button" className="btn-secondary" onClick={refresh}>
             Rafraichir
           </button>

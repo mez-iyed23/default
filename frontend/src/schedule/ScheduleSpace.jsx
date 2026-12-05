@@ -115,7 +115,7 @@ export function TeacherAbsencesRoute() {
 export function ReportsRoute() {
   const profile = useScheduleProfile();
   return (
-    <Space title="Rapports et editions">
+    <Space title="Rapports et éditions">
       <ReportsPage profile={profile} />
     </Space>
   );
@@ -124,7 +124,7 @@ export function ReportsRoute() {
 export function DepartmentSettingsRoute() {
   const profile = useScheduleProfile();
   return (
-    <Space title="Parametrage du departement">
+    <Space title="Paramétrage du département">
       <DepartmentSettingsPage profile={profile} />
     </Space>
   );

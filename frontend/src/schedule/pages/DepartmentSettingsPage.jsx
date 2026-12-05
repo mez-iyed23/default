@@ -57,7 +57,7 @@ function SlotEditor({ title, hint, slots, setSlots }) {
         className="btn-secondary btn-small self-start"
         onClick={() => setSlots([...slots, { start: "08:00", end: "09:30" }])}
       >
-        + Ajouter un creneau
+        + Ajouter un créneau
       </button>
     </fieldset>
   );
@@ -153,7 +153,7 @@ export default function DepartmentSettingsPage({ profile }) {
         grade_reference: gradeReference,
       });
       setConfig(data);
-      setNotice("Parametrage enregistre.");
+      setNotice("Paramétrage enregistre.");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -203,7 +203,7 @@ export default function DepartmentSettingsPage({ profile }) {
         </label>
         {config ? (
           <span className="text-xs text-slate-500">
-            {config.is_customized ? "Parametrage personnalise." : "Valeurs par defaut du CDC (non parametre)."}
+            {config.is_customized ? "Paramétrage personnalise." : "Valeurs par défaut du CDC (non paramétré)."}
           </span>
         ) : null}
       </div>
@@ -225,7 +225,7 @@ export default function DepartmentSettingsPage({ profile }) {
       <fieldset className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3">
         <legend className="px-1 text-sm font-semibold text-ink">Pause dejeuner</legend>
         <label className="flex flex-col gap-1 text-sm">
-          Debut
+          Début
           <input
             type="time"
             value={breakStart}
@@ -234,7 +234,7 @@ export default function DepartmentSettingsPage({ profile }) {
           />
         </label>
         <label className="flex flex-col gap-1 text-sm">
-          Duree (minutes)
+          Durée (minutes)
           <input
             type="number"
             min="0"

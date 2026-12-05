@@ -48,7 +48,7 @@ export default function DepartmentReviewPage() {
       <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold sm:text-xl">Justificatifs d'absence</h1>
-          <p className="text-xs text-slate-500">Instruction des demandes par le departement (N1).</p>
+          <p className="text-xs text-slate-500">Instruction des demandes par le département (N1).</p>
         </div>
         <select
           value={status}
@@ -82,7 +82,7 @@ export default function DepartmentReviewPage() {
                     {item.student_name} <span className="text-slate-500">({item.matricule})</span>
                   </p>
                   <p className="text-xs text-slate-500">
-                    {item.module_label || `Module`} - seance du {item.session_date}
+                    {item.module_label || `Module`} - séance du {item.session_date}
                   </p>
                 </div>
                 <StatusPill status={item.status} />

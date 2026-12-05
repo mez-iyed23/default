@@ -115,7 +115,7 @@ export async function performMove({ api, session, target, reason = "", onPending
   try {
     const check = await api.checkConflicts(conflictPayload(session, target));
     if (check?.has_conflicts) {
-      return { ok: false, conflicts: check.conflicts || [], message: "Deplacement refuse : creneau en conflit." };
+      return { ok: false, conflicts: check.conflicts || [], message: "Déplacement refusé : créneau en conflit." };
     }
     const body = { date: target.date, start_time: target.start_time, end_time: target.end_time };
     if (reason) body.change_reason = reason;

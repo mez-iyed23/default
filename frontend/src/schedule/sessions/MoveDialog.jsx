@@ -132,7 +132,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
       </div>
 
       <p className="text-xs text-slate-500">
-        Duree conservee : {duration} min. Aucun destinataire n'est notifie pour un brouillon ; une seance publiee
+        Durée conservee : {duration} min. Aucun destinataire n'est notifie pour un brouillon ; une séance publiée
         notifie l'enseignant et les etudiants.
       </p>
 
@@ -145,7 +145,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
 
       {slotState === "ready" && placements.length > 0 ? (
         <fieldset className="slot-picker">
-          <legend>Creneau officiel d'arrivee</legend>
+          <legend>Créneau officiel d'arrivee</legend>
           {placements.map((placement) => {
             const selected = start === placement.start_time;
             return (
@@ -154,7 +154,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
                 type="button"
                 className="slot-choice"
                 aria-pressed={selected}
-                title={`${placement.start_time} - ${placement.end_time} (creneau ${placement.slot_label})`}
+                title={`${placement.start_time} - ${placement.end_time} (créneau ${placement.slot_label})`}
                 onClick={() => {
                   reset();
                   setStart(placement.start_time);
@@ -169,7 +169,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
 
       {slotState === "ready" && placements.length === 0 ? (
         <p className="slot-picker__status is-warning">
-          Aucun creneau officiel de {duration} min ce jour : choisissez un autre jour.
+          Aucun créneau officiel de {duration} min ce jour : choisissez un autre jour.
         </p>
       ) : null}
 
@@ -180,7 +180,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
             revalide le creneau.
           </p>
           <label className="field">
-            Nouvelle heure de debut
+            Nouvelle heure de début
             <input type="time" step="300" value={start} onChange={(event) => (reset(), setStart(event.target.value))} required />
           </label>
         </>
@@ -189,7 +189,7 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
       {requiresReason ? (
         <>
           <div role="note" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            Seance publiee : la correction est tracee (audit), l'enseignant et les etudiants concernes sont notifies et
+            Séance publiée : la correction est tracée (audit), l'enseignant et les étudiants concernés sont notifiés et
             l'evenement est transmis a R13.
           </div>
           <label className="field">
@@ -200,16 +200,16 @@ export default function MoveDialog({ session, initialTarget, onMoved, onCancel, 
       ) : null}
 
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
-      <ConflictList conflicts={conflicts} title="Creneau en conflit - la seance reste a sa place :" />
-      {checked ? <p className="text-sm text-emerald-700">Creneau libre (enseignant, salle et groupe).</p> : null}
-      {overflow ? <p className="text-sm text-rose-700">La seance doit se terminer le jour meme.</p> : null}
+      <ConflictList conflicts={conflicts} title="Créneau en conflit - la séance reste a sa place :" />
+      {checked ? <p className="text-sm text-emerald-700">Créneau libre (enseignant, salle et groupe).</p> : null}
+      {overflow ? <p className="text-sm text-rose-700">La séance doit se terminer le jour meme.</p> : null}
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn-primary" disabled={busy || unchanged || overflow || !target}>
-          {busy ? "Enregistrement..." : requiresReason ? "Confirmer la correction" : "Deplacer"}
+          {busy ? "Enregistrement..." : requiresReason ? "Confirmer la correction" : "Déplacer"}
         </button>
         <button type="button" className="btn-secondary" disabled={busy || unchanged || overflow || !target} onClick={check}>
-          Verifier le creneau
+          Vérifier le créneau
         </button>
         <button type="button" className="btn-secondary" disabled={busy} onClick={onCancel}>
           Annuler

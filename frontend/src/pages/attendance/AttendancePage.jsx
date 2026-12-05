@@ -95,14 +95,14 @@ export default function AttendancePage() {
     chargerRoster(sessionId);
   }, [sessionId]);
 
+  const session = detail?.session ?? sessions.find((item) => item.id === sessionId) ?? null;
+
   // Poll roster while session is open so phone QR scans appear in real time.
   useEffect(() => {
     if (!sessionId || !session?.is_open) return undefined;
     const t = window.setInterval(() => { void chargerRoster(sessionId); }, 8000);
     return () => window.clearInterval(t);
   }, [sessionId, session?.is_open]);
-
-  const session = detail?.session ?? sessions.find((item) => item.id === sessionId) ?? null;
   const etudiants = useMemo(() => {
     const liste = detail?.students ?? [];
     const q = recherche.trim().toLowerCase();

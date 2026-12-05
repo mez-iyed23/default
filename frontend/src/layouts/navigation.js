@@ -53,10 +53,10 @@ export const NAV_SECTIONS = [
     items: [
       {
         to: "/charges",
-        label: "Voeux et charges",
+        label: "Vœux et charges",
         icon: ClipboardList,
         roles: ["A2", "N1", "N2", "N3"],
-        description: "Fiches de voeux, affectations et equilibrage des charges",
+        description: "Fiches de vœux, affectations et équilibrage des charges",
         end: true,
       },
     ],

@@ -85,7 +85,7 @@ export default function ReportsPage({ profile }) {
       <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
       <div className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Periode du rapport</h2>
+        <h2 className="text-lg font-semibold">Période du rapport</h2>
         <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
           <label className="field">
             Du
@@ -101,7 +101,7 @@ export default function ReportsPage({ profile }) {
         </form>
         <p className="text-xs text-slate-500">
           Du {formatDate(period.date_from)} au {formatDate(period.date_to)}. Les rapports ne couvrent que votre
-          perimetre (departement pour N1, faculte pour N2).
+          périmètre (département pour N1, faculté pour N2).
         </p>
       </div>
 
@@ -148,12 +148,12 @@ export default function ReportsPage({ profile }) {
           </button>
         </div>
         {!occupancy?.results?.length ? (
-          <EmptyState title="Aucune salle" description="Aucune salle n'est rattachee a votre perimetre." />
+          <EmptyState title="Aucune salle" description="Aucune salle n'est rattachée a votre perimetre." />
         ) : (
           <>
             <p className="text-sm text-slate-600">
               {occupancy.working_days} jour(s) ouvrable(s) - offre de {occupancy.results[0].offer_hours} h par salle
-              (6 creneaux x 1,5 h).
+              (6 créneaux x 1,5 h).
             </p>
             <div className="table-scroll">
               <table className="data-table">
@@ -163,7 +163,7 @@ export default function ReportsPage({ profile }) {
                     <th>Type</th>
                     <th>Places</th>
                     <th>Departement</th>
-                    <th>Seances</th>
+                    <th>Séances</th>
                     <th>Heures</th>
                     <th>Occupation</th>
                   </tr>
@@ -211,7 +211,7 @@ export default function ReportsPage({ profile }) {
           </button>
         </div>
         {!workload?.results?.length ? (
-          <EmptyState title="Aucune seance" description="Aucune seance sur la periode dans votre perimetre." />
+          <EmptyState title="Aucune séance" description="Aucune séance sur la période dans votre perimetre." />
         ) : (
           <>
             <p className="text-sm text-slate-600">
@@ -230,7 +230,7 @@ export default function ReportsPage({ profile }) {
                     <th>Total</th>
                     <th>Reference</th>
                     <th>Ecart</th>
-                    <th>Etat</th>
+                    <th>État</th>
                     <th>PDF</th>
                   </tr>
                 </thead>
@@ -281,7 +281,7 @@ export default function ReportsPage({ profile }) {
         <div className="card flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Comparaison des departements (TB-05)</h2>
           {!departments?.results?.length ? (
-            <EmptyState title="Aucun departement" description="Aucun departement dans votre perimetre." />
+            <EmptyState title="Aucun département" description="Aucun département dans votre perimetre." />
           ) : (
             <div className="table-scroll">
               <table className="data-table">
@@ -290,12 +290,12 @@ export default function ReportsPage({ profile }) {
                     <th>Departement</th>
                     <th>Parcours</th>
                     <th>Etudiants</th>
-                    <th>Seances</th>
+                    <th>Séances</th>
                     <th>Enseignants</th>
                     <th>Salles</th>
                     <th>Occupation</th>
                     <th>Absences ouvertes</th>
-                    <th>Seances annulees</th>
+                    <th>Séances annulees</th>
                   </tr>
                 </thead>
                 <tbody>

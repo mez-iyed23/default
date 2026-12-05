@@ -5,7 +5,7 @@ import { EmptyState, ErrorBanner } from "../components/Feedback";
 /**
  * B1 - Rapports filtrables + export CSV / PDF, et suivi PROGRES (B3).
  *
- * `role` doit etre un code de role P1 (A1/A2/N1/N2/N3) : seul N1/N2 voit le
+ * `role` doit être un code de role P1 (A1/A2/N1/N2/N3) : seul N1/N2 voit le
  * bloc de synchronisation PROGRES.
  */
 export default function AttendanceReportsPage({ role = "A2" }) {
@@ -74,7 +74,7 @@ export default function AttendanceReportsPage({ role = "A2" }) {
       await loadProgres();
       setError(
         result.failed
-          ? `${result.failed} synchronisation(s) en echec, elles seront reessayees.`
+          ? `${result.failed} synchronisation(s) en échec, elles seront reessayees.`
           : null,
       );
     } catch (err) {
@@ -86,9 +86,9 @@ export default function AttendanceReportsPage({ role = "A2" }) {
     <section className="flex w-full flex-col gap-4 p-3 sm:p-5">
       <header className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold sm:text-xl">Rapports de presence</h1>
+          <h1 className="text-lg font-semibold sm:text-xl">Rapports de présence</h1>
           <p className="text-xs text-slate-500">
-            Filtrez par etudiant, groupe, module, seance ou periode.
+            Filtrez par étudiant, groupe, module, séance ou periode.
           </p>
         </div>
         <div className="flex gap-2">
@@ -116,7 +116,7 @@ export default function AttendanceReportsPage({ role = "A2" }) {
           value={filters.student_id}
           onChange={update("student_id")}
           inputMode="numeric"
-          placeholder="Identifiant etudiant"
+          placeholder="Identifiant étudiant"
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <input
@@ -137,7 +137,7 @@ export default function AttendanceReportsPage({ role = "A2" }) {
           value={filters.timetable_session_id}
           onChange={update("timetable_session_id")}
           inputMode="numeric"
-          placeholder="Seance"
+          placeholder="Séance"
           className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
         <label className="flex flex-col gap-1 text-xs text-slate-500">
@@ -164,7 +164,7 @@ export default function AttendanceReportsPage({ role = "A2" }) {
         <>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              ["Seances", report.totals.sessions],
+              ["Séances", report.totals.sessions],
               ["Presences", report.totals.present],
               ["Absences", report.totals.absent],
               ["Taux", `${report.totals.attendance_rate} %`],
@@ -185,7 +185,7 @@ export default function AttendanceReportsPage({ role = "A2" }) {
                   <tr>
                     <th className="px-3 py-2">Matricule</th>
                     <th className="px-3 py-2">Etudiant</th>
-                    <th className="px-3 py-2">Seances</th>
+                    <th className="px-3 py-2">Séances</th>
                     <th className="px-3 py-2">Presents</th>
                     <th className="px-3 py-2">Absents</th>
                     <th className="px-3 py-2">Justifiees</th>

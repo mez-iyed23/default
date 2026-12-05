@@ -67,9 +67,9 @@ export default function ScheduleAdminPage({ profile }) {
 
       <div className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Nouvelle seance</h2>
+          <h2 className="text-lg font-semibold">Nouvelle séance</h2>
           <button type="button" className={showForm ? "btn-secondary" : "btn-primary"} onClick={() => setShowForm(!showForm)}>
-            {showForm ? "Masquer" : "Planifier une seance"}
+            {showForm ? "Masquer" : "Planifier une séance"}
           </button>
         </div>
         {showForm ? (
@@ -82,7 +82,7 @@ export default function ScheduleAdminPage({ profile }) {
           />
         ) : (
           <p className="text-sm text-slate-500">
-            Les seances sont creees en brouillon ; elles deviennent visibles des enseignants et des etudiants une fois
+            Les séances sont créées en brouillon ; elles deviennent visibles des enseignants et des étudiants une fois
             l'emploi du temps du semestre publie.
           </p>
         )}
@@ -93,11 +93,11 @@ export default function ScheduleAdminPage({ profile }) {
       <ConflictReportPanel />
 
       <div className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Semestres de votre perimetre</h2>
+        <h2 className="text-lg font-semibold">Semestres de votre périmètre</h2>
         {loading ? (
           <p className="text-sm text-slate-500">Chargement...</p>
         ) : overview.length === 0 ? (
-          <EmptyState title="Aucun semestre" description="Aucun semestre n'est defini dans votre perimetre (structure P1)." />
+          <EmptyState title="Aucun semestre" description="Aucun semestre n'est défini dans votre périmètre (structure P1)." />
         ) : (
           <div className="table-scroll">
             <table className="data-table">
@@ -140,7 +140,7 @@ export default function ScheduleAdminPage({ profile }) {
                             onClick={() =>
                               run(
                                 () => scheduleApi.publishNow(row.id, comment[row.id] || ""),
-                                "Emploi du temps publie : les personnes concernees sont notifiees.",
+                                "Emploi du temps publié : les personnes concernées sont notifiees.",
                               )
                             }
                           >
@@ -181,7 +181,7 @@ export default function ScheduleAdminPage({ profile }) {
               <thead>
                 <tr>
                   <th>Semestre</th>
-                  <th>Seances</th>
+                  <th>Séances</th>
                   <th>Demandee par</th>
                   <th>Statut</th>
                   <th>Decision</th>
@@ -216,7 +216,7 @@ export default function ScheduleAdminPage({ profile }) {
                                 type="button"
                                 className="btn-primary btn-small"
                                 onClick={() =>
-                                  run(() => scheduleApi.approvePublication(item.id), "Emploi du temps publie et verrouille ; notifications envoyees.")
+                                  run(() => scheduleApi.approvePublication(item.id), "Emploi du temps publié et verrouillé ; notifications envoyees.")
                                 }
                               >
                                 Valider
@@ -267,7 +267,7 @@ export default function ScheduleAdminPage({ profile }) {
           </form>
         ) : null}
         {pending.length && !canDecide ? (
-          <p className="text-xs text-slate-500">La validation des publications est reservee a N2 (faculte) et N3.</p>
+          <p className="text-xs text-slate-500">La validation des publications est réservée a N2 (faculté) et N3.</p>
         ) : null}
       </div>
     </section>
