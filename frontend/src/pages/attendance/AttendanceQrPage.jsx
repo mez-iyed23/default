@@ -5,6 +5,7 @@ import PageHeader from "../../components/ui/PageHeader";
 import QrNoShowCounter from "../../attendance/qr_attendance/QrNoShowCounter";
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge, useToast } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
+import scheduleApi from "../../schedule/services/api";
 import {
   demarrerQr,
   etatQr,
@@ -23,6 +24,23 @@ export default function AttendanceQrPage() {
   const [erreur, setErreur] = useState(null);
   const [loadingRoster, setLoadingRoster] = useState(false);
   const [chargement, setChargement] = useState(true);
+  const [compteurTick, setCompteurTick] = useState(0);
+
+  // Choisir une autre seance dans le selecteur repart sur un compteur QR
+  // frais pour cette seance-la (utile en demonstration : pas besoin de
+  // cliquer "Reinitialiser" a chaque changement de seance).
+  function changerSession(event) {
+    const id = Number(event.target.value);
+    setSessionId(id);
+    const choisie = sessions.find((item) => item.id === id);
+    const timetableId = choisie?.timetable_session_id;
+    if (timetableId) {
+      scheduleApi
+        .resetQrDeadline(timetableId)
+        .catch(() => {})
+        .finally(() => setCompteurTick((n) => n + 1));
+    }
+  }
 
   useEffect(() => {
     let annule = false;
@@ -123,7 +141,7 @@ export default function AttendanceQrPage() {
             {sessions.length > 1 ? (
               <select
                 value={sessionId ?? ""}
-                onChange={(event) => setSessionId(Number(event.target.value))}
+                onChange={changerSession}
                 aria-label="Choisir une séance"
                 className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 sm:h-9 sm:w-auto sm:max-w-56"
               >
@@ -169,7 +187,7 @@ export default function AttendanceQrPage() {
 
       {/* M2/M3 : compteur de 20 minutes - sans QR, l'enseignant est declare
           absent et le departement comme les etudiants sont notifies. */}
-      <QrNoShowCounter qrActive={Boolean(qr)} refreshTrigger={qr?.token ?? null} />
+      <QrNoShowCounter qrActive={Boolean(qr)} refreshTrigger={`${qr?.token ?? ""}:${compteurTick}`} />
 
       {chargement ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
