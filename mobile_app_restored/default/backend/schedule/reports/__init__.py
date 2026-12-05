@@ -1,1 +1,0 @@
-"""CDC M5 / M6 : editions PDF et tableaux de bord de l'emploi du temps."""

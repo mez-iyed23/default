@@ -1,1 +1,0 @@
-"""Disponibilite des salles."""
