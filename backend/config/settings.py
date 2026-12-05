@@ -44,7 +44,12 @@ if not SECRET_KEY:
     # Clé de développement uniquement : jamais utilisée hors DEBUG.
     SECRET_KEY = "django-insecure-dev-only-r2-pedagogie-ne-pas-utiliser-en-production"
 
-ALLOWED_HOSTS = get_list("DJANGO_ALLOWED_HOSTS", ["127.0.0.1", "localhost"])
+if DEBUG:
+    # L'application mobile (emulateur / telephone) et les tests reseau
+    # local accedent a l'API par IP ; on autorise tout en DEBUG uniquement.
+    ALLOWED_HOSTS = ["*"]
+else:
+    ALLOWED_HOSTS = get_list("DJANGO_ALLOWED_HOSTS", ["127.0.0.1", "localhost"])
 
 
 # ---------------------------------------------------------------------------
@@ -292,7 +297,7 @@ CORS_ALLOWED_ORIGINS = get_list(
     ],
 )
 # Pratique en développement uniquement ; refusé par défaut hors DEBUG.
-CORS_ALLOW_ALL_ORIGINS = get_bool("CORS_ALLOW_ALL_ORIGINS", False) and DEBUG
+CORS_ALLOW_ALL_ORIGINS = DEBUG or (get_bool("CORS_ALLOW_ALL_ORIGINS", False) and DEBUG)
 CSRF_TRUSTED_ORIGINS = get_list("CSRF_TRUSTED_ORIGINS", [])
 
 

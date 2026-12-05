@@ -18,6 +18,7 @@ from .models import (
     Justification,
     ProgresSync,
 )
+from .constants import AttendanceStatus
 from .permissions import display_name
 
 
@@ -28,6 +29,9 @@ class AttendanceSessionSerializer(serializers.ModelSerializer):
     teacher_name = serializers.SerializerMethodField()
     is_open = serializers.BooleanField(read_only=True)
     qr_active = serializers.BooleanField(read_only=True)
+    present = serializers.SerializerMethodField()
+    absent = serializers.SerializerMethodField()
+    registered = serializers.SerializerMethodField()
 
     class Meta:
         model = AttendanceSession
@@ -50,6 +54,9 @@ class AttendanceSessionSerializer(serializers.ModelSerializer):
             "session_date",
             "is_open",
             "qr_active",
+            "present",
+            "absent",
+            "registered",
             "closed_at",
             "created_at",
         )
@@ -57,6 +64,15 @@ class AttendanceSessionSerializer(serializers.ModelSerializer):
 
     def get_teacher_name(self, obj) -> str:
         return display_name(obj.teacher)
+
+    def get_present(self, obj) -> int:
+        return obj.records.filter(status=AttendanceStatus.PRESENT).count()
+
+    def get_absent(self, obj) -> int:
+        return obj.records.filter(status=AttendanceStatus.ABSENT).count()
+
+    def get_registered(self, obj) -> int:
+        return obj.records.count()
 
 
 class SessionCreateSerializer(serializers.Serializer):
