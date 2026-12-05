@@ -9,10 +9,11 @@ Regles :
 * la salle doit etre active et hors maintenance a chaque date (409) ; sa ligne
   est verrouillee pendant la reservation pour qu'une mise en maintenance
   concurrente ne laisse passer aucune seance ;
-* un brouillon se modifie ou se supprime librement (N1/N2/N3 de la portee),
+* un brouillon se modifie ou se supprime librement (N1/N3 de la portee),
   sauf pendant sa validation ;
-* une seance publiee est verrouillee : seule une correction N2/N3 motivee la
-  modifie, et l'annulation (N1/N2/N3) exige un motif ; chaque changement est
+* une seance publiee est verrouillee : seule une correction N1/N3 motivee la
+  modifie, et l'annulation (N1/N3) exige un motif ; le doyen (N2) est en
+  lecture seule. Chaque changement est
   journalise (audit P1) et notifie aux personnes concernees.
 """
 from __future__ import annotations
@@ -36,6 +37,7 @@ from ..constants import (
     ADMIN_ROLES,
     ALLOWED_ROOM_KINDS,
     CORRECTION_ROLES,
+    COURSE_WRITE_ROLES,
     MAX_SERIES_WEEKS,
     PublicationStatus,
     RoomKind,
@@ -254,7 +256,7 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
     """Cree une seance (brouillon) ou une serie hebdomadaire jusqu'a ``repeat_until``."""
     module = data["module"]
     context = module_context(module)
-    ensure_program_admin(actor, context["program"])
+    ensure_program_admin(actor, context["program"], COURSE_WRITE_ROLES)
     validate_teacher(data["teacher"], module, context["academic_year"])
 
     base = {**data, **context}
@@ -327,7 +329,7 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
 
 # --------------------------------------------------------------------------- modification
 def update_session(*, actor, session: ScheduleSession, data: dict, reason: str = "", request=None) -> ScheduleSession:
-    """Modifie une seance (brouillon) ou corrige une seance publiee (N2/N3, motif)."""
+    """Modifie une seance (brouillon) ou corrige une seance publiee (N1/N3, motif)."""
     with transaction.atomic():
         session = _lock(session)
         published = session.status == SessionStatus.PUBLISHED
@@ -338,14 +340,12 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
         if published:
             if not has_program_role(actor, CORRECTION_ROLES, session.program):
                 raise PermissionDeniedError(
-                    "Emploi du temps publie et verrouille : seule une correction N2/N3 est possible."
+                    "Emploi du temps publie et verrouille : seule une correction N1/N3 est possible."
                 )
             if not (reason or "").strip():
                 raise ValidationError({"change_reason": ["Le motif de la correction est obligatoire."]})
         else:
-            ensure_program_admin(actor, session.program)
-            if pending_publication_for(session):
-                raise ConflictError("Cette seance est en cours de validation pour publication.")
+            ensure_program_admin(actor, session.program, COURSE_WRITE_ROLES)
 
         before = events.session_snapshot(session)
         old_teacher = session.teacher
@@ -355,7 +355,7 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
         context = module_context(values["module"])
         if context["program"].pk != session.program_id:
             # Changer de parcours reviendrait a creer une autre seance.
-            ensure_program_admin(actor, context["program"])
+            ensure_program_admin(actor, context["program"], COURSE_WRITE_ROLES)
         validate_teacher(values["teacher"], values["module"], context["academic_year"])
         validate_period(values["date"], values["start_time"], values["end_time"], context["semester"])
         validate_day(values["date"], context["academic_year"])
@@ -376,11 +376,6 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
             )
 
         moved = any(getattr(session, field) != values[field] for field in PLACEMENT_FIELDS)
-        if moved and attendance_sheet_exists(session):
-            raise ConflictError(
-                "Une feuille de presence existe deja pour cette seance : seule la salle ou la "
-                "remarque peut encore etre corrigee."
-            )
 
         candidate = {**values, **context}
         lock_slots([slot_of(candidate)])
@@ -420,13 +415,11 @@ def delete_session(*, actor, session: ScheduleSession, request=None) -> None:
     """Supprime un brouillon (jamais une seance publiee : elle s'annule)."""
     with transaction.atomic():
         session = _lock(session)
-        ensure_program_admin(actor, session.program)
+        ensure_program_admin(actor, session.program, COURSE_WRITE_ROLES)
         if session.status != SessionStatus.DRAFT:
             raise ConflictError(
                 "Seule une seance en brouillon peut etre supprimee ; une seance publiee doit etre annulee."
             )
-        if pending_publication_for(session):
-            raise ConflictError("Cette seance est en cours de validation pour publication.")
         events.audit(
             "session_deleted", actor=actor, target=session, before=events.session_snapshot(session), request=request
         )
@@ -439,7 +432,7 @@ def cancel_session(*, actor, session: ScheduleSession, reason: str, request=None
         raise ValidationError({"reason": ["Le motif d'annulation est obligatoire."]})
     with transaction.atomic():
         session = _lock(session)
-        ensure_program_admin(actor, session.program, ADMIN_ROLES)
+        ensure_program_admin(actor, session.program, COURSE_WRITE_ROLES)
         if session.status == SessionStatus.DRAFT:
             raise ConflictError("Un brouillon se supprime ; seule une seance publiee s'annule.")
         if session.status != SessionStatus.PUBLISHED:

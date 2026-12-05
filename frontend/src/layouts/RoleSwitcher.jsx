@@ -9,10 +9,11 @@ import { ROLES, roleLabel, useAuth } from "../context/AuthContext";
  * Règle : seuls les rôles présents dans `user.roles` (renvoyés par P1) sont
  * proposés. Le backend reste juge de l'autorisation réelle.
  */
-export default function RoleSwitcher({ className = "" }) {
+export default function RoleSwitcher({ className = "", tone = "light" }) {
   const { user, activeRole, roles, switchActiveRole, isDemo } = useAuth();
   const [ouvert, setOuvert] = useState(false);
   const conteneur = useRef(null);
+  const sombre = tone === "dark";
 
   useEffect(() => {
     if (!ouvert) return undefined;
@@ -44,23 +45,33 @@ export default function RoleSwitcher({ className = "" }) {
         aria-haspopup="listbox"
         aria-expanded={ouvert}
         aria-label="Changer de rôle actif"
-        className="flex w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm shadow-xs transition hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:w-auto"
+        className={[
+          "flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition focus-visible:outline-2 focus-visible:outline-offset-2 sm:w-auto",
+          sombre
+            ? "border-white/15 bg-white/8 hover:bg-white/12 focus-visible:outline-white"
+            : "border-slate-200 bg-white shadow-xs hover:border-slate-300 hover:bg-slate-50 focus-visible:outline-brand-600",
+        ].join(" ")}
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+        <span
+          className={[
+            "grid size-7 shrink-0 place-items-center rounded-lg",
+            sombre ? "bg-white/15 text-white" : "bg-brand-50 text-brand-700",
+          ].join(" ")}
+        >
           <UserCog aria-hidden="true" className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-medium uppercase tracking-wide text-slate-400">
+          <span className={`block text-[11px] font-medium uppercase tracking-wide ${sombre ? "text-brand-200/70" : "text-slate-400"}`}>
             Rôle actif
           </span>
-          <span className="block truncate font-semibold text-slate-800">
+          <span className={`block truncate font-semibold ${sombre ? "text-white" : "text-slate-800"}`}>
             {activeRole ? `${activeRole} · ${roleLabel(activeRole)}` : "Aucun rôle"}
           </span>
         </span>
         {!unique ? (
           <ChevronDown
             aria-hidden="true"
-            className={`size-4 shrink-0 text-slate-400 transition-transform ${ouvert ? "rotate-180" : ""}`}
+            className={`size-4 shrink-0 transition-transform ${sombre ? "text-brand-200/70" : "text-slate-400"} ${ouvert ? "rotate-180" : ""}`}
           />
         ) : null}
       </button>

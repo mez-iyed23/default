@@ -13,7 +13,7 @@ export default function Skeleton({ className = "", variant = "block" }) {
   return (
     <div
       aria-hidden="true"
-      className={["animate-pulse bg-slate-200/70", forme, className].join(" ")}
+      className={["skeleton-shimmer", forme, className].join(" ")}
     />
   );
 }

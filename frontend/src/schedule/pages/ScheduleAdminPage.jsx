@@ -17,7 +17,10 @@ import { formatDate, Notice, ScheduleStatus } from "../components/ScheduleUi";
  */
 export default function ScheduleAdminPage({ profile }) {
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
-  const canDecide = (!roles.size && profile?.user?.is_superuser) || roles.has("N2") || roles.has("N3");
+  const superuser = !roles.size && Boolean(profile?.user?.is_superuser);
+  // Doyen (N2) : interface strictement en lecture seule.
+  const canWrite = superuser || roles.has("N1") || roles.has("N3");
+  const canDecide = superuser || roles.has("N3");
   const [overview, setOverview] = useState([]);
   const [publications, setPublications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -68,11 +71,17 @@ export default function ScheduleAdminPage({ profile }) {
       <div className="card flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Nouvelle séance</h2>
-          <button type="button" className={showForm ? "btn-secondary" : "btn-primary"} onClick={() => setShowForm(!showForm)}>
-            {showForm ? "Masquer" : "Planifier une séance"}
-          </button>
+          {canWrite ? (
+            <button type="button" className={showForm ? "btn-secondary" : "btn-primary"} onClick={() => setShowForm(!showForm)}>
+              {showForm ? "Masquer" : "Planifier une séance"}
+            </button>
+          ) : null}
         </div>
-        {showForm ? (
+        {!canWrite ? (
+          <p className="text-sm text-slate-500">
+            Consultation seule : la création et la modification des cours sont réservées au département (N1).
+          </p>
+        ) : showForm ? (
           <SessionForm
             onSaved={(result) => {
               setNotice(`${result.count} seance(s) creee(s) en brouillon. Demandez la publication pour les rendre visibles.`);
@@ -88,7 +97,7 @@ export default function ScheduleAdminPage({ profile }) {
         )}
       </div>
 
-      <CalendarPanel canWrite={roles.size === 0 ? Boolean(profile?.user?.is_superuser) : true} />
+      <CalendarPanel canWrite={canWrite} />
 
       <ConflictReportPanel />
 
@@ -124,7 +133,7 @@ export default function ScheduleAdminPage({ profile }) {
                     <td>
                       {row.pending_publication ? (
                         <ScheduleStatus status="PENDING" />
-                      ) : row.drafts ? (
+                      ) : row.drafts && canWrite ? (
                         <div className="flex flex-wrap items-center gap-1">
                           <input
                             aria-label="Commentaire"
@@ -226,7 +235,7 @@ export default function ScheduleAdminPage({ profile }) {
                               </button>
                             </>
                           ) : null}
-                          {item.requested_by === profile?.user?.id || roles.has("N3") ? (
+                          {canWrite && (item.requested_by === profile?.user?.id || roles.has("N3")) ? (
                             <button
                               type="button"
                               className="btn-secondary btn-small"
@@ -267,7 +276,7 @@ export default function ScheduleAdminPage({ profile }) {
           </form>
         ) : null}
         {pending.length && !canDecide ? (
-          <p className="text-xs text-slate-500">La validation des publications est réservée a N2 (faculté) et N3.</p>
+          <p className="text-xs text-slate-500">La validation des publications est réservée a N3 (supervision).</p>
         ) : null}
       </div>
     </section>

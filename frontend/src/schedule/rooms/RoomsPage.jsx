@@ -40,7 +40,11 @@ function toneDeEtat(room) {
 export default function RoomsPage({ profile }) {
   const { toast } = useToast();
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
-  const canManage = (!roles.size && profile?.user?.is_superuser) || roles.has("N2") || roles.has("N3");
+  const superuser = !roles.size && Boolean(profile?.user?.is_superuser);
+  // Le doyen (N2) est en lecture seule : la gestion du parc est reservee a N3.
+  const canManage = superuser || roles.has("N3");
+  // Reservation directe : un enseignant reserve sans validation du departement.
+  const canBook = superuser || roles.has("A2");
   const [query, setQuery] = useState({ date: todayIso(), start_time: "08:00", end_time: "09:30", room: "", min_capacity: "", kind: "" });
   const [result, setResult] = useState(null);
   const [rooms, setRooms] = useState([]);
@@ -53,6 +57,15 @@ export default function RoomsPage({ profile }) {
   const [blocking, setBlocking] = useState([]);
   const [confirmDeactivate, setConfirmDeactivate] = useState(null); // room en attente de confirmation
   const [confirming, setConfirming] = useState(false);
+  const [bookings, setBookings] = useState([]);
+  const [bookingForm, setBookingForm] = useState({
+    room: "",
+    date: todayIso(),
+    start_time: "08:00",
+    end_time: "09:30",
+    course_label: "",
+  });
+  const [booking, setBooking] = useState(false);
 
   const loadRooms = useCallback(async () => {
     try {
@@ -64,10 +77,20 @@ export default function RoomsPage({ profile }) {
     }
   }, []);
 
+  const loadBookings = useCallback(async () => {
+    try {
+      setBookings(await scheduleApi.roomBookings());
+    } catch (err) {
+      // La lecture des reservations ne doit pas bloquer la disponibilite.
+      setBookings([]);
+    }
+  }, []);
+
   useEffect(() => {
     loadRooms();
     if (canManage) scheduleApi.faculties().then(setFaculties).catch(() => setFaculties([]));
-  }, [loadRooms, canManage]);
+    if (canBook || canManage) loadBookings();
+  }, [loadRooms, loadBookings, canManage, canBook]);
 
   const update = (setter) => (key) => (event) => setter((current) => ({ ...current, [key]: event.target.value }));
 
@@ -82,6 +105,38 @@ export default function RoomsPage({ profile }) {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const createBooking = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setBooking(true);
+    try {
+      const created = await scheduleApi.createRoomBooking({
+        room: Number(bookingForm.room),
+        date: bookingForm.date,
+        start_time: bookingForm.start_time,
+        end_time: bookingForm.end_time,
+        course_label: bookingForm.course_label,
+      });
+      toast({
+        tone: "success",
+        title: `Salle ${created.room_code} reservee le ${formatDate(created.date)} de ${created.start_time} a ${created.end_time}. Departement notifie.`,
+      });
+      setBookingForm((current) => ({ ...current, course_label: "" }));
+      await Promise.all([loadRooms(), loadBookings()]);
+    } catch (err) {
+      const conflicts = err.payload?.error?.details?.conflicts || [];
+      setError(
+        conflicts.length
+          ? `${err.message} ${conflicts
+              .map((item) => `${item.label || item.type} (${item.start_time}-${item.end_time})`)
+              .join(", ")}.`
+          : err.message,
+      );
+    } finally {
+      setBooking(false);
     }
   };
 
@@ -315,6 +370,92 @@ export default function RoomsPage({ profile }) {
           </div>
         ) : null}
       </Card>
+
+      {canBook ? (
+        <Card
+          title="Reserver une salle"
+          subtitle="Reservation directe : la salle est confirmee immediatement et le departement est notifie."
+        >
+          <form onSubmit={createBooking} className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <FormField label="Salle" required>
+              <Select
+                value={bookingForm.room}
+                onChange={update(setBookingForm)("room")}
+                required
+              >
+                <option value="">Choisir...</option>
+                {rooms
+                  .filter((room) => room.is_active && !room.under_maintenance_today)
+                  .map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.code} - {room.name}
+                    </option>
+                  ))}
+              </Select>
+            </FormField>
+            <FormField label="Date" required>
+              <Input
+                type="date"
+                value={bookingForm.date}
+                onChange={update(setBookingForm)("date")}
+                required
+              />
+            </FormField>
+            <FormField label="Debut" required>
+              <Input
+                type="time"
+                value={bookingForm.start_time}
+                onChange={update(setBookingForm)("start_time")}
+                required
+              />
+            </FormField>
+            <FormField label="Fin" required>
+              <Input
+                type="time"
+                value={bookingForm.end_time}
+                onChange={update(setBookingForm)("end_time")}
+                required
+              />
+            </FormField>
+            <FormField label="Cours / seance" required>
+              <Input
+                value={bookingForm.course_label}
+                onChange={update(setBookingForm)("course_label")}
+                maxLength={150}
+                placeholder="Ex. TD Algorithmique - G2"
+                required
+              />
+            </FormField>
+            <div className="col-span-2 flex items-end sm:col-span-5">
+              <Button type="submit" loading={booking}>
+                Reserver et confirmer
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      {canBook || canManage ? (
+        <Card title="Reservations confirmees" subtitle={`${bookings.length} reservation(s)`}>
+          {bookings.length === 0 ? (
+            <EmptyState title="Aucune reservation" description="Les reservations confirmees apparaitront ici." />
+          ) : (
+            <ul className="divide-y divide-hairline rounded-card border border-hairline">
+              {bookings.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+                  <span className="text-sm text-ink">
+                    <strong>{item.room_code}</strong> - {formatDate(item.date)} {item.start_time}-
+                    {item.end_time} - {item.course_label || item.module_name || "Seance"}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {item.teacher_name} ({item.teacher_matricule})
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : null}
 
       <Card title="Salles">
         <DataTable

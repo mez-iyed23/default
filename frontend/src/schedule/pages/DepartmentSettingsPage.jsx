@@ -74,7 +74,9 @@ function SlotEditor({ title, hint, slots, setSlots }) {
  */
 export default function DepartmentSettingsPage({ profile }) {
   const roles = profile?.roles || [];
-  const canChooseDepartment = roles.includes("N2") || roles.includes("N3") || profile?.user?.is_superuser;
+  const canChooseDepartment = roles.includes("N3") || profile?.user?.is_superuser;
+  // Doyen (N2) : parametrage en lecture seule ; N1 configure son departement.
+  const canWrite = roles.includes("N1") || roles.includes("N3") || profile?.user?.is_superuser;
 
   const [programs, setPrograms] = useState([]);
   const [years, setYears] = useState([]);
@@ -294,9 +296,15 @@ export default function DepartmentSettingsPage({ profile }) {
       </fieldset>
 
       <div>
-        <button type="button" className="btn-primary" disabled={busy || !department || !academicYear} onClick={save}>
-          {busy ? "Enregistrement…" : "Enregistrer le parametrage"}
-        </button>
+        {canWrite ? (
+          <button type="button" className="btn-primary" disabled={busy || !department || !academicYear} onClick={save}>
+            {busy ? "Enregistrement…" : "Enregistrer le parametrage"}
+          </button>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Consultation seule : le paramétrage est réservé au département (N1).
+          </p>
+        )}
       </div>
     </div>
   );

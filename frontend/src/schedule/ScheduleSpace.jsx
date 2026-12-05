@@ -40,13 +40,18 @@ function ScheduleTabs() {
   const tabs = scheduleRoutesFor(activeRole);
   if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Emploi du temps" className="tabs no-print">
+    <nav aria-label="Emploi du temps" className="tabs no-print relative flex flex-wrap gap-1.5">
       {tabs.map((tab) => (
         <NavLink
           key={tab.to}
           to={tab.to}
           end={tab.end}
-          className={({ isActive }) => (isActive ? "btn-primary btn-small" : "btn-secondary btn-small")}
+          className={({ isActive }) =>
+            [
+              "press-scale inline-flex items-center rounded-control px-3 py-1.5 text-xs font-medium transition-colors",
+              isActive ? "bg-white text-brand-800" : "bg-white/10 text-brand-100/85 hover:bg-white/18 hover:text-white",
+            ].join(" ")
+          }
         >
           {tab.label}
         </NavLink>
@@ -58,8 +63,8 @@ function ScheduleTabs() {
 function Space({ title, children }) {
   return (
     <div className="flex w-full flex-col gap-4">
-      <header className="flex flex-col gap-2">
-        <h1 className="text-xl font-semibold text-ink">{title}</h1>
+      <header className="hero-banner flex flex-col gap-3 rounded-card px-4 py-5 sm:px-6">
+        <h1 className="relative text-xl font-bold tracking-tight text-white">{title}</h1>
         <ScheduleTabs />
       </header>
       {children}

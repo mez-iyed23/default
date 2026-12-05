@@ -7,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import {
   deciderExclusion,
   listerExclusions,
+  previsualiserExclusion,
   proposerExclusion,
   telechargerDocumentExclusion,
 } from "../../services/attendanceApi";
@@ -44,6 +45,8 @@ export default function ExclusionsPage() {
 
   const [decisionCible, setDecisionCible] = useState(null);
   const [motifDecision, setMotifDecision] = useState("");
+  const [apercu, setApercu] = useState(null);
+  const [apercuEnCours, setApercuEnCours] = useState(false);
 
   const charger = useCallback(async () => {
     setChargement(true);
@@ -62,6 +65,19 @@ export default function ExclusionsPage() {
     charger();
   }, [charger]);
 
+  async function verifierHistorique() {
+    setErreur(null);
+    setApercuEnCours(true);
+    try {
+      setApercu(await previsualiserExclusion(Number(form.student_id), Number(form.module_id)));
+    } catch (error) {
+      setApercu(null);
+      setErreur(error?.message ?? "Historique de presence indisponible.");
+    } finally {
+      setApercuEnCours(false);
+    }
+  }
+
   async function soumettreProposition(event) {
     event.preventDefault();
     setEnvoi(true);
@@ -74,6 +90,7 @@ export default function ExclusionsPage() {
         reason: form.reason,
       });
       setPropositionOuverte(false);
+      setApercu(null);
       setForm({ student_id: "15", module_id: "1", group_label: "GL L3 — Groupe 1", reason: "" });
       setMessage("Proposition d'exclusion transmise à la faculté (N2).");
       await charger();
@@ -128,7 +145,10 @@ export default function ExclusionsPage() {
           peutProposer ? (
             <Button
               size="sm"
-              onClick={() => setPropositionOuverte(true)}
+              onClick={() => {
+                setApercu(null);
+                setPropositionOuverte(true);
+              }}
               leftIcon={<Plus aria-hidden="true" className="size-4" />}
             >
               Proposer une exclusion
@@ -266,6 +286,61 @@ export default function ExclusionsPage() {
               />
             </label>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              loading={apercuEnCours}
+              onClick={verifierHistorique}
+            >
+              Vérifier l'historique de présence
+            </Button>
+            <span className="text-xs text-slate-500">
+              Le département consulte les présences réelles avant de transmettre le dossier au doyen.
+            </span>
+          </div>
+
+          {apercu ? (
+            <div className="rounded-lg border border-hairline bg-canvas px-3 py-2">
+              <p className="text-sm font-medium text-ink">
+                {apercu.student?.name} ({apercu.student?.matricule || "—"}) ·{" "}
+                {apercu.module?.code} — {apercu.module?.name}
+              </p>
+              <p className="text-xs text-slate-600">
+                {apercu.summary?.total_sessions} séance(s) · {apercu.summary?.absent_count} absence(s) ·{" "}
+                {apercu.summary?.unjustified_count} non justifiée(s) · taux{" "}
+                {apercu.summary?.attendance_rate} %
+              </p>
+              {apercu.history?.length ? (
+                <div className="mt-2 max-h-40 overflow-auto rounded border border-hairline bg-white">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-canvas">
+                      <tr>
+                        <th className="px-2 py-1">Date</th>
+                        <th className="px-2 py-1">Créneau</th>
+                        <th className="px-2 py-1">Présence</th>
+                        <th className="px-2 py-1">Absence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {apercu.history.map((item) => (
+                        <tr key={item.id} className="border-t border-hairline">
+                          <td className="px-2 py-1">{item.date}</td>
+                          <td className="px-2 py-1">{item.slot}</td>
+                          <td className="px-2 py-1">{item.status_label}</td>
+                          <td className="px-2 py-1">{item.absence_state_label}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs text-slate-500">Aucune présence enregistrée pour ce module.</p>
+              )}
+            </div>
+          ) : null}
+
           <label className="block">
             <span className="text-xs font-medium text-slate-600">Motif de la proposition *</span>
             <textarea
@@ -315,6 +390,37 @@ export default function ExclusionsPage() {
             <p className="rounded-lg bg-canvas px-3 py-2 text-sm text-slate-700">
               {decisionCible.reason}
             </p>
+            <div className="rounded-lg border border-hairline">
+              <p className="border-b border-hairline px-3 py-2 text-xs font-medium text-slate-600">
+                Historique de présence transmis par le département
+              </p>
+              {decisionCible.attendance_history?.length ? (
+                <div className="max-h-48 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="sticky top-0 bg-canvas">
+                      <tr>
+                        <th className="px-2 py-1">Date</th>
+                        <th className="px-2 py-1">Créneau</th>
+                        <th className="px-2 py-1">Présence</th>
+                        <th className="px-2 py-1">Absence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {decisionCible.attendance_history.map((item) => (
+                        <tr key={item.id} className="border-t border-hairline">
+                          <td className="px-2 py-1">{item.date}</td>
+                          <td className="px-2 py-1">{item.slot}</td>
+                          <td className="px-2 py-1">{item.status_label}</td>
+                          <td className="px-2 py-1">{item.absence_state_label}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="px-3 py-2 text-xs text-slate-500">Aucun enregistrement détaillé.</p>
+              )}
+            </div>
             <label className="block">
               <span className="text-xs font-medium text-slate-600">
                 Motif de la décision (obligatoire pour rejeter)

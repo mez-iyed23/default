@@ -42,7 +42,7 @@ export default function DataTable({
       scope="col"
       style={colonne.width ? { width: colonne.width } : undefined}
       className={[
-        "whitespace-nowrap border-b border-hairline px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted",
+        "shell-dark whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-white",
         alignement(colonne.align),
       ].join(" ")}
     >

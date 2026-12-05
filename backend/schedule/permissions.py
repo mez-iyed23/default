@@ -17,7 +17,16 @@ from academic_structure.models import Program, StudentEnrollment
 from authorization.services import active_grants, has_any_role
 from core.exceptions import PermissionDeniedError
 
-from .constants import ADMIN_ROLES, CORRECTION_ROLES, STUDENT, SUPPORT, TEACHER, PublicationStatus, SessionStatus
+from .constants import (
+    ADMIN_ROLES,
+    CORRECTION_ROLES,
+    COURSE_WRITE_ROLES,
+    STUDENT,
+    SUPPORT,
+    TEACHER,
+    PublicationStatus,
+    SessionStatus,
+)
 
 
 def _authenticated(user: Any) -> bool:
@@ -133,7 +142,7 @@ def move_permission(user: Any, session, cache: dict | None = None) -> dict:
         return {"allowed": False, "requires_reason": False, "reason": reason}
 
     if "is_admin" not in cache:
-        cache["is_admin"] = is_superuser(user) or has_role(user, ADMIN_ROLES)
+        cache["is_admin"] = is_superuser(user) or has_role(user, COURSE_WRITE_ROLES)
     if not cache["is_admin"]:
         return deny("Consultation seule.")
 
@@ -145,7 +154,7 @@ def move_permission(user: Any, session, cache: dict | None = None) -> dict:
 
     sheet = "Une feuille de presence (P3) existe deja : la seance ne peut plus etre deplacee."
     if session.status == SessionStatus.DRAFT:
-        if not program_role(ADMIN_ROLES):
+        if not program_role(COURSE_WRITE_ROLES):
             return deny("Ce parcours ne fait pas partie de votre perimetre.")
         if "frozen" not in cache:
             from .models import TimetablePublication
@@ -156,14 +165,12 @@ def move_permission(user: Any, session, cache: dict | None = None) -> dict:
             ):
                 frozen.update(ids or [])
             cache["frozen"] = frozen
-        if session.pk in cache["frozen"]:
-            return deny("Seance en cours de validation pour publication.")
         if _has_attendance_sheet(session):
             return deny(sheet)
         return {"allowed": True, "requires_reason": False, "reason": ""}
     if session.status == SessionStatus.PUBLISHED:
         if not program_role(CORRECTION_ROLES):
-            return deny("Emploi du temps publie : seule une correction N2/N3 motivee est possible.")
+            return deny("Emploi du temps publie : seule une correction N1/N3 motivee est possible.")
         if _has_attendance_sheet(session):
             return deny(sheet)
         return {"allowed": True, "requires_reason": True, "reason": ""}

@@ -35,6 +35,9 @@ Contenu (identifiants stables, commande idempotente) :
 * historique d'appels de 6 semaines : un étudiant à 4 absences, un à 5, un à 6
   en TD dans ``GL301`` (matière comptée), un à 7 absences dans ``GL304``
   (matière non comptée) et un dont 3 des 6 absences sont en CM ;
+* deux dossiers d'exclusion d'exemple, chacun appuyé sur un rapport de
+  présence factice de 3 séances / 3 absences : un dossier confirmé par la
+  faculté et un dossier en attente de décision ;
 * deux EMD publiés sur la période d'examens ;
 * une séance « du jour » avec feuille ouverte (appel/QR en direct) et une
   séance du jour sans feuille (absence enseignant présumée à +15 min).
@@ -91,12 +94,14 @@ from attendance.constants import (
     AbsenceState,
     AttendanceMethod,
     AttendanceStatus,
+    ExclusionStatus,
     JustificationStatus,
     SessionStatus,
 )
 from attendance.models import (
     AttendanceRecord,
     AttendanceSession,
+    ExclusionCase,
     Justification,
     ModuleAbsencePolicy,
 )
@@ -1212,6 +1217,97 @@ class Command(BaseCommand):
         # au moment de la démonstration, sans élargissement du délai.
 
     # =====================================================================
+    # Exclusions d'examen (exemples de démonstration)
+    # =====================================================================
+    def _exclusions(self, annee, semestres, modules, groupes, comptes, jour_demo):
+        """Deux dossiers d'exemple : un confirmé (exclu) et un en attente.
+
+        Chacun s'appuie sur un rapport de présence factice de 3 séances dont
+        3 absences (3/3), enregistré dans de vraies feuilles closes pour que
+        l'historique et le PDF officiel affichent le détail des 3 absences.
+        """
+        programme = semestres["GL"].program
+        g1 = groupes[("GL", 3, "G1")]
+        deja_nommes = {item[0] for item in ETUDIANTS_NOMMES}
+        # Deux étudiants anonymes du kit, pour ne pas perturber les compteurs
+        # des étudiants nommés (4, 5, 6, 7 absences déjà scénarisées).
+        candidats = [etudiant for etudiant in g1 if etudiant.matricule not in deja_nommes]
+        if len(candidats) < 2:
+            return
+        par_code = {module.code: module for liste in modules.values() for module in liste}
+        roster = [
+            {"id": u.pk, "matricule": u.matricule, "name": u.get_full_name() or u.matricule}
+            for u in g1
+        ]
+        definitions = (
+            (
+                "EXC-DEMO-0001",
+                candidats[0],
+                "GL303",
+                ExclusionStatus.CONFIRMED,
+                "Seuil réglementaire atteint : 3 absences non justifiées sur 3 séances de TD (RG-12).",
+                "Exclusion confirmée par la faculté après revue du rapport de présence.",
+            ),
+            (
+                "EXC-DEMO-0002",
+                candidats[1],
+                "GL305",
+                ExclusionStatus.PROPOSED,
+                "Dossier transmis au doyen : 3 absences non justifiées sur 3 séances de TD (RG-12).",
+                "",
+            ),
+        )
+        for reference, etudiant, code_module, statut, motif, decision in definitions:
+            module = par_code.get(code_module)
+            if module is None:
+                continue
+            # Rapport factice : trois feuilles closes, l'étudiant absent aux trois.
+            for decalage in (28, 21, 14):
+                feuille, _cree = AttendanceSession.objects.get_or_create(
+                    module=module,
+                    program=programme,
+                    level=3,
+                    academic_year=annee,
+                    session_date=jour_demo - timedelta(days=decalage),
+                    slot="08:00-09:30",
+                    defaults={
+                        "session_type": "TD",
+                        "teacher": comptes["ENS-0042"],
+                        "method": AttendanceMethod.MANUAL,
+                        "status": SessionStatus.CLOSED,
+                        "roster": roster,
+                        "closed_at": timezone.now(),
+                    },
+                )
+                self._enregistrements(feuille, g1, absents={etudiant.matricule})
+            compteur = recalculate(etudiant.pk, module.pk)
+            defaults = {
+                "student": etudiant,
+                "module": module,
+                "group_label": "G1",
+                "reason": motif,
+                "proposed_by": comptes["N1-DEPARTEMENT"],
+                "proposed_at": timezone.now() - timedelta(days=3),
+                "total_sessions": compteur.total_sessions,
+                "absent_count": compteur.absent_count,
+                "justified_count": compteur.justified_count,
+                "unjustified_count": compteur.unjustified_count,
+                "attendance_rate": compteur.attendance_rate,
+            }
+            if statut == ExclusionStatus.CONFIRMED:
+                defaults.update(
+                    status=statut,
+                    decided_by=comptes["N2-FACULTE"],
+                    decided_at=timezone.now() - timedelta(days=1),
+                    decision_reason=decision,
+                    verification_token="demo-exclusion-confirmee",
+                )
+            else:
+                defaults["status"] = statut
+                defaults["verification_token"] = "demo-exclusion-en-attente"
+            ExclusionCase.objects.get_or_create(reference=reference, defaults=defaults)
+
+    # =====================================================================
     # EMD
     # =====================================================================
     def _emd(self, annee, semestres, modules, salles, comptes):
@@ -1330,6 +1426,7 @@ class Command(BaseCommand):
         self._edt(annee, semestres, modules, salles, comptes, jour_demo)
         self._seances_du_jour(annee, semestres, modules, salles, comptes, jour_demo, creneau_demo)
         self._presences(annee, semestres, modules, groupes, comptes, jour_demo)
+        self._exclusions(annee, semestres, modules, groupes, comptes, jour_demo)
         self._emd(annee, semestres, modules, salles, comptes)
         self._ressources(modules, comptes)
 
@@ -1370,6 +1467,11 @@ class Command(BaseCommand):
         self.stdout.write(
             f"  Feuilles de présence : "
             f"{AttendanceSession.objects.filter(academic_year=annee).count()}"
+        )
+        self.stdout.write(
+            f"  Dossiers d'exclusion : {ExclusionCase.objects.count()} "
+            f"(dont {ExclusionCase.objects.filter(status=ExclusionStatus.PROPOSED).count()} "
+            "en attente)"
         )
         self.stdout.write("  Comptes de développement (mot de passe %s) :" % MOT_DE_PASSE)
         for matricule, prenom, nom, _email, code, _staff in COMPTES_STAFF:

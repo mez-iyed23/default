@@ -10,12 +10,14 @@ export default function Card({
   footer,
   as: Tag = "section",
   padded = true,
+  interactive = false,
   className = "",
 }) {
   return (
     <Tag
       className={[
         "flex flex-col overflow-hidden rounded-card border border-hairline bg-white shadow-card",
+        interactive ? "hover-lift" : "",
         className,
       ].join(" ")}
     >

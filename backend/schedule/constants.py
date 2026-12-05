@@ -48,14 +48,19 @@ TEACHER = "A2"
 #: logistique), sans perimetre restreint (role attribue sans portee).
 SUPPORT = "A3"
 ADMIN_ROLES = ("N1", "N2", "N3")
+#: Ecriture sur les cours et l'emploi du temps : le departement (N1) cree et
+#: gere les cours ; N3 (scolarite/rectorat) conserve la supervision globale.
+#: N2 (doyen) est strictement en lecture seule sur ces donnees.
+COURSE_WRITE_ROLES = ("N1", "N3")
 #: Corrections d'un emploi du temps publie : N1 dans son departement
-#: (CDC §3 « le chef de departement construit et publie l'EDT »), N2/N3 en
-#: supervision. Le motif reste obligatoire et les conflits recontroles.
-CORRECTION_ROLES = ("N1", "N2", "N3")
+#: (CDC §3 « le chef de departement construit et publie l'EDT »), N3 en
+#: supervision. N2 (doyen) reste en lecture seule (sauf exclusion).
+CORRECTION_ROLES = ("N1", "N3")
 #: Validation d'une demande de publication en deux etapes (circuit P1).
 #: La publication directe par N1 passe par ``publish_timetable``.
-PUBLICATION_APPROVER_ROLES = ("N2", "N3")
-ROOM_WRITE_ROLES = ("N2", "N3")
+PUBLICATION_APPROVER_ROLES = ("N3",)
+#: Gestion du parc de salles : N3 (supervision). N2 (doyen) est en lecture seule.
+ROOM_WRITE_ROLES = ("N3",)
 
 #: Nombre maximal de semaines generees par une serie hebdomadaire.
 MAX_SERIES_WEEKS = 30
@@ -139,6 +144,13 @@ OPEN_ABSENCE_STATUSES = (AbsenceStatus.DECLARED, AbsenceStatus.PRESUMED, Absence
 
 #: RG-14 / M3 : absence presumee si la presence n'est pas ouverte a +15 minutes.
 PRESUMED_ABSENCE_DELAY_MINUTES = 15
+
+#: M2 / M3 : compteur de generation du QR code. Si aucun QR n'est genere
+#: (feuille ouverte + QR demarre) dans les 20 minutes qui suivent le debut
+#: de la seance, l'enseignant est declare absent et le departement comme les
+#: etudiants sont notifies. Marge volontairement plus large que RG-14 (15 min)
+#: pour laisser le temps d'ouvrir l'appel avant de conclure a l'absence.
+QR_NO_SHOW_DELAY_MINUTES = 20
 
 
 class TeacherGrade(models.TextChoices):

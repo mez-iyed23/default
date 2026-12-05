@@ -26,7 +26,7 @@ from .. import events
 from ..constants import (
     ADMIN_ROLES,
     OPEN_ABSENCE_STATUSES,
-    PRESUMED_ABSENCE_DELAY_MINUTES,
+    QR_NO_SHOW_DELAY_MINUTES,
     TEACHER,
     AbsenceKind,
     AbsenceStatus,
@@ -38,15 +38,66 @@ from ..sessions.services import cancel_session
 
 
 def _attendance_opened(session_id: int) -> bool:
+    """Vrai si l'enseignant a ouvert l'appel (feuille P3 existante).
+
+    C'est la presence de l'enseignant : ouvrir la feuille (appel manuel ou QR)
+    suffit, comme avant. Le compteur QR de 20 minutes porte donc sur l'absence
+    totale d'ouverture (aucun QR ni appel genere).
+    """
     if not apps.is_installed("attendance"):
         return False
     sheet = apps.get_model("attendance", "AttendanceSession")
     return sheet.objects.filter(timetable_session_id=session_id).exists()
 
 
+def _qr_started(session_id: int) -> bool:
+    """Vrai si le QR a ete genere (feuille ouverte + QR demarre)."""
+    if not apps.is_installed("attendance"):
+        return False
+    sheet = apps.get_model("attendance", "AttendanceSession")
+    return (
+        sheet.objects.filter(timetable_session_id=session_id)
+        .exclude(qr_started_at__isnull=True)
+        .exists()
+    )
+
+
 def _start_at(session: ScheduleSession) -> datetime:
     naive = datetime.combine(session.date, session.start_time)
     return timezone.make_aware(naive, timezone.get_current_timezone())
+
+
+def qr_deadline(session: ScheduleSession) -> datetime:
+    """Echeance de generation du QR code : debut de seance + 20 minutes."""
+    return _start_at(session) + timedelta(minutes=QR_NO_SHOW_DELAY_MINUTES)
+
+
+def qr_no_show_state(session: ScheduleSession, *, now=None) -> dict:
+    """Etat du compteur QR d'une seance (alimente le decompte cote client)."""
+    moment = now or timezone.now()
+    deadline = qr_deadline(session)
+    started = _attendance_opened(session.pk)
+    qr_started = _qr_started(session.pk)
+    absence = (
+        TeacherAbsence.objects.filter(session=session)
+        .exclude(status=AbsenceStatus.CLEARED)
+        .order_by("-pk")
+        .first()
+    )
+    seconds_left = int((deadline - moment).total_seconds())
+    return {
+        "session_id": session.pk,
+        "session_start": _start_at(session).isoformat(),
+        "deadline_at": deadline.isoformat(),
+        "deadline_minutes": QR_NO_SHOW_DELAY_MINUTES,
+        "seconds_left": max(0, seconds_left),
+        "expired": seconds_left <= 0,
+        "presence_started": started,
+        "qr_started": qr_started,
+        "absence_id": absence.pk if absence else None,
+        "absence_status": absence.status if absence else "",
+        "declared": bool(absence and absence.status != AbsenceStatus.CLEARED),
+    }
 
 
 def _ensure_owner_or_admin(actor, session: ScheduleSession) -> None:
@@ -110,9 +161,9 @@ def declare_absence(*, actor, session: ScheduleSession, reason: str, request=Non
 
 
 def detect_presumed_absences(*, now=None, request=None) -> list[TeacherAbsence]:
-    """RG-14 : presence non ouverte 15 minutes apres le debut => absence presumee."""
+    """M2/M3 : aucun QR genere 20 minutes apres le debut => absence presumee."""
     now = now or timezone.now()
-    delay = timedelta(minutes=PRESUMED_ABSENCE_DELAY_MINUTES)
+    delay = timedelta(minutes=QR_NO_SHOW_DELAY_MINUTES)
     today = timezone.localdate(now)
     candidates = (
         ScheduleSession.objects.filter(
@@ -140,7 +191,10 @@ def detect_presumed_absences(*, now=None, request=None) -> list[TeacherAbsence]:
                         teacher=session.teacher,
                         kind=AbsenceKind.PRESUMED,
                         status=AbsenceStatus.PRESUMED,
-                        reason="Feuille de presence non ouverte 15 minutes apres le debut de la seance.",
+                        reason=(
+                            f"Aucun QR code genere {QR_NO_SHOW_DELAY_MINUTES} minutes apres "
+                            "le debut de la seance."
+                        ),
                         detected_at=now,
                     )
             except IntegrityError:
@@ -155,12 +209,101 @@ def detect_presumed_absences(*, now=None, request=None) -> list[TeacherAbsence]:
             _notify_admins(
                 absence,
                 title="Absence enseignant presumee",
-                message=f"Presence non ouverte pour {events.describe_session(session)} "
+                message=f"Aucun QR genere {QR_NO_SHOW_DELAY_MINUTES} min apres le debut de "
+                f"{events.describe_session(session)} "
                 f"(enseignant {session.teacher.nom_complet or session.teacher.matricule}).",
                 dedup=f"absence-presumed-{absence.pk}",
             )
+            # Le departement et les etudiants sont tous deux informes.
+            events.notify_session_audience(
+                session,
+                title="Enseignant absent",
+                message=(
+                    f"Aucun QR de presence n'a ete genere {QR_NO_SHOW_DELAY_MINUTES} min apres "
+                    f"le debut : {events.describe_session(session)}. "
+                    "L'enseignant est declare absent."
+                ),
+                dedup=f"absence-presumed-students-{absence.pk}",
+                level="warning",
+            )
         created.append(absence)
     return created
+
+
+def enforce_no_show(*, session: ScheduleSession, actor=None, now=None, request=None) -> dict:
+    """Applique le compteur QR : absence presumee + notification si depasse.
+
+    Idempotent : une absence deja enregistree est renvoyee telle quelle. Le
+    serveur reste l'autorite : un decompte client ne peut pas declarer une
+    absence avant l'echeance reelle.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        session = ScheduleSession.objects.select_for_update().select_related(
+            "program__department__faculty", "teacher", "room", "module"
+        ).get(pk=session.pk)
+        if actor is not None:
+            _ensure_owner_or_admin(actor, session)
+        state = qr_no_show_state(session, now=now)
+        if state["presence_started"]:
+            return {"declared": False, "reason": "PRESENCE_ALREADY_STARTED", **state}
+        existing = TeacherAbsence.objects.filter(session=session).exclude(
+            status=AbsenceStatus.CLEARED
+        ).first()
+        if existing is not None:
+            return {"declared": True, "reason": "ALREADY_DECLARED", "absence_id": existing.pk, **state}
+        if not state["expired"]:
+            raise ConflictError(
+                f"Le compteur de {QR_NO_SHOW_DELAY_MINUTES} minutes n'est pas encore ecoule."
+            )
+        try:
+            with transaction.atomic():
+                absence = TeacherAbsence.objects.create(
+                    session=session,
+                    teacher=session.teacher,
+                    kind=AbsenceKind.PRESUMED,
+                    status=AbsenceStatus.PRESUMED,
+                    reason=(
+                        f"Aucun QR code genere {QR_NO_SHOW_DELAY_MINUTES} minutes apres "
+                        "le debut de la seance."
+                    ),
+                    detected_at=now,
+                )
+        except IntegrityError:
+            absence = TeacherAbsence.objects.filter(session=session).exclude(
+                status=AbsenceStatus.CLEARED
+            ).first()
+            return {"declared": bool(absence), "reason": "ALREADY_DECLARED", "absence_id": getattr(absence, "pk", None), **state}
+        events.audit(
+            "teacher_absence_presumed",
+            actor=actor,
+            target=absence,
+            after={"session_id": session.pk, "detected_at": now.isoformat(), "source": "qr_no_show"},
+            request=request,
+        )
+        _notify_admins(
+            absence,
+            title="Absence enseignant presume",
+            message=f"Aucun QR genere {QR_NO_SHOW_DELAY_MINUTES} min apres le debut de "
+            f"{events.describe_session(session)}. L'enseignant est declare absent.",
+            dedup=f"absence-presumed-{absence.pk}",
+        )
+        events.notify_session_audience(
+            session,
+            title="Enseignant absent",
+            message=(
+                f"Aucun QR de presence n'a ete genere {QR_NO_SHOW_DELAY_MINUTES} min apres "
+                f"le debut : {events.describe_session(session)}. L'enseignant est declare absent."
+            ),
+            dedup=f"absence-presumed-students-{absence.pk}",
+            level="warning",
+        )
+    return {
+        "declared": True,
+        "reason": "DECLARED",
+        "absence_id": absence.pk,
+        **qr_no_show_state(session, now=now),
+    }
 
 
 def regularize_absence(*, actor, absence: TeacherAbsence, reason: str, request=None) -> TeacherAbsence:

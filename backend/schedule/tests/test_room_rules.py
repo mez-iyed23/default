@@ -12,11 +12,12 @@ from .base import API, ScheduleTestCase
 
 class RoomAllocationTests(ScheduleTestCase):
     def allocate(self, room, department):
-        response = self.as_user(self.n2).patch(f"{API}/rooms/{room.pk}/", {"department": department.pk}, format="json")
+        # La gestion du parc est reservee a N3 ; le doyen (N2) est en lecture seule.
+        response = self.as_user(self.n3).patch(f"{API}/rooms/{room.pk}/", {"department": department.pk}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         return response
 
-    def test_n2_allocates_a_room_to_a_department(self):
+    def test_n3_allocates_a_room_to_a_department(self):
         data = self.allocate(self.room2, self.department).data
         self.assertEqual(data["department"], self.department.pk)
         self.assertEqual(data["department_code"], "INFO")

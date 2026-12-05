@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { GraduationCap, LogIn, Server, ShieldCheck } from "lucide-react";
+import { LogIn, Server, ShieldCheck } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 
+import UniversityLogo from "../components/ui/UniversityLogo";
 import { Alert, Button } from "../design_system";
 import { useAuth } from "../context/AuthContext";
 import { getApiBaseUrl, getConfiguredServerUrl, setConfiguredServerUrl } from "../services/api";
@@ -72,14 +73,12 @@ export default function LoginPage() {
     <div className="grid min-h-dvh place-items-center bg-canvas px-4 py-10 text-ink">
       <div className="w-full max-w-md">
         <div className="mb-6 flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-md bg-brand-600 text-white">
-            <GraduationCap aria-hidden="true" className="size-6" />
-          </span>
+          <UniversityLogo className="size-12 shrink-0" />
           <div>
-            <p className="text-sm font-semibold tracking-tight text-ink">
+            <p className="text-sm font-bold tracking-tight text-ink">
               PUI — R2 Pédagogie
             </p>
-            <p className="text-xs text-slate-500">Espace pédagogique unifié — socle P1</p>
+            <p className="text-xs text-slate-500">Université Badji Mokhtar — socle P1</p>
           </div>
         </div>
 

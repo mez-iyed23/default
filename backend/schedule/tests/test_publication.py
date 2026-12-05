@@ -47,7 +47,7 @@ class PublicationConflictTests(ScheduleTestCase):
         return reponse.data["id"]
 
     def _valider(self, publication_id):
-        return self.as_user(self.n2).post(
+        return self.as_user(self.n3).post(
             f"{API}/publications/{publication_id}/approve/", {}, format="json"
         )
 
@@ -140,8 +140,9 @@ class DirectPublicationTests(ScheduleTestCase):
     def test_enseignant_refuse(self):
         self.assertEqual(self._publier(self.teacher).status_code, 403)
 
-    def test_n2_peut_aussi_publier_directement(self):
-        self.assertEqual(self._publier(self.n2).status_code, 201)
+    def test_n2_ne_peut_pas_publier_directement(self):
+        """Doyen en lecture seule : la publication reste au departement (N1)."""
+        self.assertEqual(self._publier(self.n2).status_code, 403)
 
     def test_conflit_bloque_la_publication_directe(self):
         _draft_conflitant(self)
@@ -211,7 +212,7 @@ class PublicationTests(ScheduleTestCase):
     def test_approval_publishes_locks_and_notifies_once(self):
         pub = self.request_pub().data["id"]
         Notification.objects.all().delete()
-        response = self.as_user(self.n2).post(f"{API}/publications/{pub}/approve/", {}, format="json")
+        response = self.as_user(self.n3).post(f"{API}/publications/{pub}/approve/", {}, format="json")
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data["status"], "PUBLISHED")
         self.assertEqual(response.data["published_count"], 2)
@@ -223,7 +224,7 @@ class PublicationTests(ScheduleTestCase):
         )
         self.assertEqual(published.count(), 4)  # une seule notification par personne
         self.assertEqual(
-            self.as_user(self.n2).post(f"{API}/publications/{pub}/approve/", {}, format="json").status_code, 409
+            self.as_user(self.n3).post(f"{API}/publications/{pub}/approve/", {}, format="json").status_code, 409
         )
         self.assertTrue(AuditEvent.objects.filter(action="schedule.publication_approved").exists())
 
@@ -253,13 +254,13 @@ class PublicationTests(ScheduleTestCase):
         self.assertEqual(TimetablePublication.objects.get(pk=pub["id"]).status, "PENDING")
         self.assertEqual(ScheduleSession.objects.filter(status="PUBLISHED").count(), 0)
 
-        approved = self.as_user(self.n2).post(url, {}, format="json")
+        approved = self.as_user(self.n3).post(url, {}, format="json")
         self.assertEqual(approved.status_code, 200, approved.data)
         self.assertEqual(TimetablePublication.objects.get(pk=pub["id"]).status, "PUBLISHED")
 
     def test_rejection_requires_reason(self):
         pub = self.request_pub().data["id"]
-        client = self.as_user(self.n2)
+        client = self.as_user(self.n3)
         self.assertEqual(client.post(f"{API}/publications/{pub}/reject/", {}, format="json").status_code, 400)
         response = client.post(f"{API}/publications/{pub}/reject/", {"reason": "Salle B202 en travaux"}, format="json")
         self.assertEqual(response.data["status"], "REJECTED")
@@ -272,7 +273,7 @@ class PublicationTests(ScheduleTestCase):
         self.assertEqual(client.patch(f"{API}/sessions/{self.s1}/", {"notes": "x"}, format="json").status_code, 409)
         self.assertEqual(client.delete(f"{API}/sessions/{self.s1}/").status_code, 409)
         late = self.create_id(start_time="15:00", end_time="16:00")
-        self.as_user(self.n2).post(f"{API}/publications/{pub}/approve/", {}, format="json")
+        self.as_user(self.n3).post(f"{API}/publications/{pub}/approve/", {}, format="json")
         self.assertEqual(ScheduleSession.objects.get(pk=late).status, "DRAFT")
 
     def test_cancel_pending_request(self):
@@ -304,8 +305,8 @@ class LockingTests(ScheduleTestCase):
         self.assertEqual(corrigee.status_code, 200, corrigee.data)
         self.assertEqual(ScheduleSession.objects.get(pk=self.session_id).room_id, self.room2.pk)
 
-    def test_n2_correction_requires_reason_and_is_traced_and_notified(self):
-        client = self.as_user(self.n2)
+    def test_n3_correction_requires_reason_and_is_traced_and_notified(self):
+        client = self.as_user(self.n3)
         self.assertEqual(
             client.patch(f"{API}/sessions/{self.session_id}/", {"room": self.room2.pk}, format="json").status_code, 400
         )
@@ -326,7 +327,7 @@ class LockingTests(ScheduleTestCase):
     def test_correction_cannot_create_a_conflict(self):
         other = self.create_id(module=self.module_bd.pk, teacher=self.teacher2.pk, room=self.room2.pk,
                                start_time="10:00", end_time="11:00")
-        response = self.as_user(self.n2).patch(
+        response = self.as_user(self.n3).patch(
             f"{API}/sessions/{self.session_id}/",
             {"start_time": "10:30", "end_time": "11:30", "change_reason": "Decalage"},
             format="json",

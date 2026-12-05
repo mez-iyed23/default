@@ -27,13 +27,14 @@ const EMPTY_FORM = {
 
 const conflictsOf = (error) => error?.payload?.error?.details?.conflicts || [];
 
-/** CDC M1 : planning des examens (EMD), lecture pour tous, saisie pour N1/N2/N3. */
+/** CDC M1 : planning des examens (EMD), lecture pour tous, saisie pour N1/N3. */
 export default function ExamsPage({ profile }) {
   const { toast } = useToast();
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
+  // Le doyen (N2) est en lecture seule : seule la supervision peut ecrire.
   const isAdmin =
     (!roles.size && profile?.user?.is_superuser) ||
-    ["N1", "N2", "N3"].some((role) => roles.has(role));
+    ["N1", "N3"].some((role) => roles.has(role));
 
   const [programs, setPrograms] = useState([]);
   const [modules, setModules] = useState([]);

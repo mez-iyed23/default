@@ -326,7 +326,11 @@ class AttendanceAlertSerializer(serializers.ModelSerializer):
 
 class ExclusionCaseSerializer(serializers.ModelSerializer):
     student_name = serializers.SerializerMethodField()
+    student_matricule = serializers.CharField(source="student.matricule", read_only=True, default="")
     module_label = serializers.CharField(read_only=True)
+    proposed_by_name = serializers.SerializerMethodField()
+    decided_by_name = serializers.SerializerMethodField()
+    attendance_history = serializers.SerializerMethodField()
 
     class Meta:
         model = ExclusionCase
@@ -335,12 +339,14 @@ class ExclusionCaseSerializer(serializers.ModelSerializer):
             "reference",
             "student",
             "student_name",
+            "student_matricule",
             "module",
             "module_label",
             "group_label",
             "status",
             "reason",
             "proposed_by",
+            "proposed_by_name",
             "proposed_at",
             "total_sessions",
             "absent_count",
@@ -348,7 +354,9 @@ class ExclusionCaseSerializer(serializers.ModelSerializer):
             "unjustified_count",
             "attendance_rate",
             "decided_by",
+            "decided_by_name",
             "decided_at",
+            "attendance_history",
             "decision_reason",
             "verification_token",
             "created_at",
@@ -372,6 +380,18 @@ class ExclusionCaseSerializer(serializers.ModelSerializer):
 
     def get_student_name(self, obj) -> str:
         return display_name(obj.student)
+
+    def get_proposed_by_name(self, obj) -> str:
+        return display_name(obj.proposed_by)
+
+    def get_decided_by_name(self, obj) -> str:
+        return display_name(obj.decided_by)
+
+    def get_attendance_history(self, obj) -> list[dict]:
+        """Historique reel (date, creneau, statut) joint au dossier."""
+        from .services.exclusion import attendance_history
+
+        return attendance_history(student_id=obj.student_id, module_id=obj.module_id)
 
 
 class ExclusionCreateSerializer(serializers.Serializer):

@@ -22,7 +22,7 @@ from core.exceptions import ConflictError
 
 from ..constants import BLOCKING_STATUSES
 from ..conflict_detection.services import find_conflicts
-from ..models import Room, ScheduleSession
+from ..models import Room, RoomBooking, ScheduleSession
 
 #: Champs dont la modification peut rendre une salle indisponible.
 _RESTRICTING_FIELDS = ("is_active", "maintenance_start", "maintenance_end")
@@ -44,11 +44,32 @@ def _unavailability_reason(room: Room, day) -> str:
     return ""
 
 
+def _booking_conflicts(room: Room, *, day, start, end) -> list[dict]:
+    """Reservations confirmees qui occupent la salle sur le creneau."""
+    bookings = RoomBooking.objects.filter(
+        room=room, date=day, status=RoomBooking.Status.CONFIRMED,
+        start_time__lt=end, end_time__gt=start,
+    ).order_by("start_time")
+    return [
+        {
+            "types": ["booking"],
+            "booking_id": booking.pk,
+            "date": booking.date.isoformat(),
+            "start_time": booking.start_time.strftime("%H:%M"),
+            "end_time": booking.end_time.strftime("%H:%M"),
+            "label": booking.course_label or f"Reservation #{booking.pk}",
+        }
+        for booking in bookings
+    ]
+
+
 def room_status(room: Room, *, day, start, end, exclude_ids=()) -> dict:
     reason = _unavailability_reason(room, day)
     conflicts = [] if reason else find_conflicts(
         day=day, start=start, end=end, room_id=room.pk, exclude_ids=exclude_ids
     )
+    if not reason:
+        conflicts = [*conflicts, *_booking_conflicts(room, day=day, start=start, end=end)]
     return {
         "room": {
             "id": room.pk,
@@ -95,6 +116,17 @@ def _blocking_sessions(room: Room, *, start, end=None):
     return queryset.order_by("date", "start_time")
 
 
+def _blocking_bookings(room: Room, *, start, end=None):
+    queryset = RoomBooking.objects.filter(
+        room=room,
+        status=RoomBooking.Status.CONFIRMED,
+        date__gte=max(start, timezone.localdate()),
+    )
+    if end is not None:
+        queryset = queryset.filter(date__lte=end)
+    return queryset.order_by("date", "start_time")
+
+
 def update_room(*, actor, room: Room, data: dict, request=None) -> Room:
     """Modifie une salle ; refuse (409) de la desactiver ou de la mettre en
     maintenance tant que des seances a venir l'occupent sur la periode."""
@@ -116,6 +148,21 @@ def update_room(*, actor, room: Room, data: dict, request=None) -> Room:
             blocking = ScheduleSession.objects.none()
             reason = ""
         sessions = list(blocking.values("id", "date", "start_time", "end_time", "status")[:50])
+        if reason:
+            for booking in _blocking_bookings(
+                room,
+                start=room.maintenance_start or timezone.localdate(),
+                end=room.maintenance_end,
+            )[:50]:
+                sessions.append(
+                    {
+                        "id": booking.pk,
+                        "date": booking.date,
+                        "start_time": booking.start_time,
+                        "end_time": booking.end_time,
+                        "status": "BOOKING",
+                    }
+                )
         if sessions:
             raise ConflictError(
                 f"Impossible de {reason} la salle {room.code} : {len(sessions)} seance(s) a venir "

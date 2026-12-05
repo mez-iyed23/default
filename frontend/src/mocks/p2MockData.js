@@ -278,7 +278,7 @@ function genererSvgQrDemo(texte) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="208" height="208">
     <rect width="120" height="120" fill="#ffffff"/>
     <rect x="8" y="8" width="28" height="28" fill="none" stroke="#1e293b" stroke-width="5"/>
-    <rect x="16" y="16" width="12" height="12" fill="#e2001a"/>
+    <rect x="16" y="16" width="12" height="12" fill="#0f766e"/>
     <rect x="84" y="8" width="28" height="28" fill="none" stroke="#1e293b" stroke-width="5"/>
     <rect x="92" y="16" width="12" height="12" fill="#1e293b"/>
     <rect x="8" y="84" width="28" height="28" fill="none" stroke="#1e293b" stroke-width="5"/>

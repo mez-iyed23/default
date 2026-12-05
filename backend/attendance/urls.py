@@ -33,6 +33,7 @@ urlpatterns = [
     path("reports/decision/", views.ReportDecisionView.as_view(), name="report-decision"),
     # B2 - exclusion d'examen
     path("exclusions/", views.ExclusionListCreateView.as_view(), name="exclusion-list"),
+    path("exclusions/preview/", views.ExclusionPreviewView.as_view(), name="exclusion-preview"),
     path("exclusions/<int:pk>/decision/", views.ExclusionDecisionView.as_view(), name="exclusion-decision"),
     path("exclusions/<int:pk>/document/", views.ExclusionDocumentView.as_view(), name="exclusion-document"),
     path("exclusions/verify/<str:token>/", views.ExclusionVerifyView.as_view(), name="exclusion-verify"),

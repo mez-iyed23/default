@@ -34,7 +34,7 @@ export function ScheduleStatus({ status, label }) {
   const [text, style] = STATUS[status] || [label || status, "bg-slate-100 text-slate-700"];
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${style}`}>
-      {text}
+      {label || text}
     </span>
   );
 }
@@ -130,13 +130,43 @@ export function SuggestionList({ suggestions, onApply }) {
  * portent la hierarchie (horaire, module, groupe/salle/enseignant, statut) ;
  * la couleur reste reservee au statut et aux conflits.
  */
+const MODULE_PALETTE = [
+  { bg: "#eff6ff", border: "#2563eb" }, // blue
+  { bg: "#f0fdf4", border: "#16a34a" }, // green
+  { bg: "#fefce8", border: "#ca8a04" }, // amber
+  { bg: "#fdf2f8", border: "#db2777" }, // pink
+  { bg: "#f5f3ff", border: "#7c3aed" }, // violet
+  { bg: "#ecfeff", border: "#0891b2" }, // cyan
+  { bg: "#fff7ed", border: "#ea580c" }, // orange
+  { bg: "#fef2f2", border: "#dc2626" }, // red
+];
+
+function moduleColor(session) {
+  const key = String(session.module || session.module_name || "0");
+  let hash = 0;
+  for (let i = 0; i < key.length; i += 1) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+  return MODULE_PALETTE[hash % MODULE_PALETTE.length];
+}
+
 export function SessionCard({ session, actions }) {
   const cancelled = session.status === "CANCELLED";
   const type = (session.session_type || "CM").toUpperCase();
+  const color = moduleColor(session);
   return (
     <article
       className={`schedule-card schedule-card--${type.toLowerCase()} ${cancelled ? "is-cancelled" : ""}`}
       data-status={session.status}
+      style={
+        cancelled
+          ? undefined
+          : {
+              backgroundColor: color.bg,
+              borderColor: color.border,
+              borderLeftWidth: "4px",
+            }
+      }
     >
       <div className="schedule-card__top">
         <span className="schedule-card__time">
@@ -146,6 +176,7 @@ export function SessionCard({ session, actions }) {
       </div>
       <p className="schedule-card__title">
         {session.is_makeup ? <span className="schedule-card__flag">Rattrapage</span> : null}
+        {session.is_extra ? <span className="schedule-card__flag">Cours suppl.</span> : null}
         {session.module_name}
       </p>
       <dl className="schedule-card__meta">
@@ -163,7 +194,12 @@ export function SessionCard({ session, actions }) {
         </div>
       </dl>
       <div className="schedule-card__footer">
-        <ScheduleStatus status={session.status} />
+        <ScheduleStatus
+          status={session.status}
+          label={
+            session.is_extra && session.status === "REQUESTED" ? "Cours suppl. demandé" : undefined
+          }
+        />
         {session.is_locked ? <span className="schedule-card__lock">Verrouillee</span> : null}
       </div>
       {cancelled && session.cancellation_reason ? (
@@ -174,6 +210,9 @@ export function SessionCard({ session, actions }) {
       ) : null}
       {session.is_makeup && session.original ? (
         <p className="schedule-card__note">Remplace la séance du {formatDate(session.original.date)}</p>
+      ) : null}
+      {session.is_extra && session.extra_reason ? (
+        <p className="schedule-card__note">Motif : {session.extra_reason}</p>
       ) : null}
       {actions ? <div className="schedule-card__actions">{actions}</div> : null}
     </article>

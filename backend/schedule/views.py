@@ -36,6 +36,7 @@ from .conflict_detection.services import conflict_report, find_conflicts, find_w
 from .constants import (
     ADMIN_ROLES,
     BLOCKING_STATUSES,
+    COURSE_WRITE_ROLES,
     LUNCH_BREAK,
     ROOM_WRITE_ROLES,
     TEACHER,
@@ -43,9 +44,10 @@ from .constants import (
     PublicationStatus,
     SessionStatus,
 )
+from .extra_sessions.services import create_extra, decide_extra
 from .makeup_sessions.services import create_makeup, decide_makeup
 from .exam_sessions import services as exam_services
-from .models import ExamSession, Room, ScheduleSession, TimetablePublication
+from .models import ExamSession, Room, RoomBooking, ScheduleSession, TimetablePublication
 from .permissions import (
     admin_program_ids,
     can_read_schedule,
@@ -61,6 +63,7 @@ from .publication.services import (
     request_publication,
 )
 from .room_availability.services import availability, update_room
+from .room_bookings.services import create_booking
 from .serializers import (
     AbsenceDecisionSerializer,
     AbsenceReasonSerializer,
@@ -73,10 +76,13 @@ from .serializers import (
     ExamCreateSerializer,
     ExamSessionSerializer,
     ExamUpdateSerializer,
+    ExtraClassCreateSerializer,
     MakeupSerializer,
     PublicationRequestSerializer,
     PublicationSerializer,
     ReasonSerializer,
+    RoomBookingCreateSerializer,
+    RoomBookingSerializer,
     RoomSerializer,
     ScheduleSessionSerializer,
     SessionCreateSerializer,
@@ -103,6 +109,19 @@ def ensure_reader(user) -> None:
 def ensure_admin(user) -> None:
     if not (is_superuser(user) or has_role(user, ADMIN_ROLES)):
         raise PermissionDeniedError("Action reservee aux responsables pedagogiques (N1, N2, N3).")
+
+
+def ensure_course_writer(user) -> None:
+    """Creation / modification des cours : departement (N1) et supervision (N3).
+
+    Le doyen (N2) est strictement en lecture seule sur les cours et l'emploi du
+    temps ; son seul acte d'ecriture est la decision d'exclusion (M2).
+    """
+    if not (is_superuser(user) or has_role(user, COURSE_WRITE_ROLES)):
+        raise PermissionDeniedError(
+            "Seul le departement (N1) peut creer ou modifier les cours ; le doyen (N2) "
+            "dispose d'un acces en lecture seule."
+        )
 
 
 def visible_session(request, pk) -> ScheduleSession:
@@ -191,6 +210,53 @@ class RoomDetailView(generics.RetrieveUpdateAPIView):
                      after=RoomSerializer(room).data, request=self.request)
 
 
+class RoomBookingListCreateView(APIView):
+    """Reservation directe de salle par un enseignant (confirmation immediate).
+
+    * ``POST`` : A2 uniquement ; valide les conflits puis confirme et notifie
+      le departement (aucune validation N1) ;
+    * ``GET`` : enseignant (ses reservations), N1/N2/N3 (lecture).
+    """
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not (
+            is_superuser(user)
+            or has_role(user, (TEACHER, *ADMIN_ROLES))
+        ):
+            raise PermissionDeniedError("Acces reserve aux enseignants et responsables.")
+        queryset = RoomBooking.objects.select_related("room", "teacher", "module").order_by(
+            "date", "start_time"
+        )
+        if not (is_superuser(user) or has_role(user, ADMIN_ROLES)):
+            queryset = queryset.filter(teacher=user)
+        day = parse_date(request.query_params, "date")
+        if day:
+            queryset = queryset.filter(date=day)
+        room = parse_int(request.query_params, "room")
+        if room:
+            queryset = queryset.filter(room_id=room)
+        status_filter = (request.query_params.get("status") or "").strip().upper()
+        if status_filter in (RoomBooking.Status.CONFIRMED, RoomBooking.Status.CANCELLED):
+            queryset = queryset.filter(status=status_filter)
+        rows = list(queryset[:200])
+        return Response(
+            {"count": len(rows), "results": RoomBookingSerializer(rows, many=True).data}
+        )
+
+    def post(self, request):
+        serializer = RoomBookingCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        booking = create_booking(
+            actor=request.user, data=serializer.validated_data, request=request
+        )
+        return Response(
+            RoomBookingSerializer(booking).data, status=status.HTTP_201_CREATED
+        )
+
+
 class RoomAvailabilityView(APIView):
     """R13 - disponibilite d'une salle (ou de toutes) sur un creneau."""
 
@@ -228,7 +294,7 @@ class SessionListCreateView(generics.ListAPIView):
         return filtered(self.request.query_params, self.request.user)
 
     def post(self, request):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         serializer = SessionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         created = create_sessions(actor=request.user, data=serializer.validated_data, request=request)
@@ -245,7 +311,7 @@ class SessionDetailView(APIView):
         return Response(_one(visible_session(request, pk), request))
 
     def patch(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         session = visible_session(request, pk)
         serializer = SessionUpdateSerializer(data=request.data, instance=session, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -255,7 +321,7 @@ class SessionDetailView(APIView):
         return Response(_one(visible_session(request, session.pk), request))
 
     def delete(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         delete_session(actor=request.user, session=visible_session(request, pk), request=request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -264,7 +330,7 @@ class SessionCancelView(APIView):
     permission_classes = [IsActiveAuthenticated]
 
     def post(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         body = ReasonSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         session = cancel_session(
@@ -360,7 +426,7 @@ class ExamListCreateView(generics.ListAPIView):
         return queryset.order_by("date", "start_time", "program__code")
 
     def post(self, request):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         serializer = ExamCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         exam = exam_services.create_exam(
@@ -388,7 +454,7 @@ class ExamDetailView(APIView):
         return Response(ExamSessionSerializer(exam, context={"request": request}).data)
 
     def patch(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         exam = _visible_exam(request, pk)
         serializer = ExamUpdateSerializer(data=request.data, instance=exam, partial=True)
         serializer.is_valid(raise_exception=True)
@@ -398,7 +464,7 @@ class ExamDetailView(APIView):
         return Response(ExamSessionSerializer(exam, context={"request": request}).data)
 
     def delete(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         exam_services.delete_exam(actor=request.user, exam=_visible_exam(request, pk), request=request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -407,7 +473,7 @@ class ExamPublishView(APIView):
     permission_classes = [IsActiveAuthenticated]
 
     def post(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         exam = exam_services.publish_exam(actor=request.user, exam=_visible_exam(request, pk), request=request)
         return Response(ExamSessionSerializer(exam, context={"request": request}).data)
 
@@ -488,7 +554,7 @@ class MakeupCreateView(APIView):
 
     def post(self, request, pk):
         user = request.user
-        if not (is_superuser(user) or has_role(user, (TEACHER, *ADMIN_ROLES))):
+        if not (is_superuser(user) or has_role(user, (TEACHER, *COURSE_WRITE_ROLES))):
             raise PermissionDeniedError("Action reservee aux enseignants et responsables.")
         serializer = MakeupSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -498,11 +564,110 @@ class MakeupCreateView(APIView):
         return Response(_one(makeup, request), status=status.HTTP_201_CREATED)
 
 
+class ExtraClassListCreateView(APIView):
+    """Cours supplementaires : demande A2 (ou programmation N1/N2/N3) et liste."""
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not (is_superuser(user) or has_role(user, (TEACHER, *ADMIN_ROLES))):
+            raise PermissionDeniedError("Action reservee aux enseignants et responsables.")
+        queryset = visible_sessions(base_queryset(), user).filter(is_extra=True)
+        if not (is_superuser(user) or has_role(user, ADMIN_ROLES)):
+            queryset = queryset.filter(teacher=user)
+        status_param = (request.query_params.get("status") or "").strip().upper()
+        if status_param:
+            queryset = queryset.filter(status=status_param)
+        rows = list(queryset.select_related("module", "program", "teacher", "room")[:200])
+        return Response({"count": len(rows), "results": _serialize(rows, request)})
+
+    def post(self, request):
+        user = request.user
+        if not (is_superuser(user) or has_role(user, (TEACHER, *COURSE_WRITE_ROLES))):
+            raise PermissionDeniedError(
+                "Seul un enseignant ou le departement peut demander un cours supplementaire."
+            )
+        serializer = ExtraClassCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        extra = create_extra(actor=user, data=serializer.validated_data, request=request)
+        return Response(_one(extra, request), status=status.HTTP_201_CREATED)
+
+
+class ExtraClassDecisionView(APIView):
+    """N1/N2/N3 accepte (publication + notification) ou refuse un cours supplementaire."""
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def post(self, request, pk):
+        ensure_course_writer(request.user)
+        serializer = DecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        extra = decide_extra(
+            actor=request.user,
+            extra=visible_session(request, pk),
+            approve=serializer.validated_data["action"] == "APPROVE",
+            reason=serializer.validated_data["reason"],
+            request=request,
+        )
+        return Response(_one(extra, request))
+
+
+class QrDeadlineListView(APIView):
+    """M2/M3 : compteur de 20 minutes des seances du jour de l'enseignant."""
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        if not (is_superuser(user) or has_role(user, (TEACHER,))):
+            raise PermissionDeniedError("Ce compteur est reserve aux enseignants.")
+        day = parse_date(request.query_params, "date") or timezone.localdate()
+        sessions = (
+            ScheduleSession.objects.filter(teacher=user, date=day, status=SessionStatus.PUBLISHED)
+            .select_related("module", "program", "teacher", "room", "semester", "academic_year")
+            .order_by("start_time")
+        )
+        results = []
+        for session in sessions:
+            results.append(
+                {
+                    **absence_services.qr_no_show_state(session),
+                    "session": _one(session, request),
+                }
+            )
+        return Response({"date": day.isoformat(), "count": len(results), "results": results})
+
+
+class SessionNoShowView(APIView):
+    """Etat du compteur QR d'une seance et application du no-show (20 min)."""
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def _check(self, request, session):
+        user = request.user
+        if session.teacher_id == user.pk or is_superuser(user) or has_role(user, ADMIN_ROLES):
+            return
+        raise PermissionDeniedError("Acces refuse a cette seance.")
+
+    def get(self, request, pk):
+        session = visible_session(request, pk)
+        self._check(request, session)
+        return Response(absence_services.qr_no_show_state(session))
+
+    def post(self, request, pk):
+        session = visible_session(request, pk)
+        self._check(request, session)
+        return Response(
+            absence_services.enforce_no_show(session=session, actor=request.user, request=request)
+        )
+
+
 class MakeupDecisionView(APIView):
     permission_classes = [IsActiveAuthenticated]
 
     def post(self, request, pk):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         serializer = DecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         makeup = decide_makeup(
@@ -693,7 +858,7 @@ class PublicationListCreateView(generics.ListAPIView):
         return queryset
 
     def post(self, request):
-        ensure_admin(request.user)
+        ensure_course_writer(request.user)
         body = PublicationRequestSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         semester = get_object_or_404(Semester.objects.select_related("program__department__faculty"),
@@ -761,6 +926,7 @@ class PublicationRejectView(_PublicationActionView):
 
 class PublicationCancelView(_PublicationActionView):
     def post(self, request, pk):
+        ensure_course_writer(request.user)
         body = ReasonSerializer(data=request.data)
         body.is_valid(raise_exception=True)
         publication = cancel_publication(

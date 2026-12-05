@@ -8,7 +8,15 @@ from academic_structure.models import AcademicYear, Module
 from authentication.models import User
 
 from .constants import CalendarKind, RoomKind, SessionType
-from .models import AcademicCalendarEntry, ExamSession, Room, ScheduleSession, TeacherAbsence, TimetablePublication
+from .models import (
+    AcademicCalendarEntry,
+    ExamSession,
+    Room,
+    RoomBooking,
+    ScheduleSession,
+    TeacherAbsence,
+    TimetablePublication,
+)
 from .permissions import _has_attendance_sheet, move_permission
 
 GROUP_LABEL_RE = r"^[A-Za-z0-9_-]{0,16}$"
@@ -75,7 +83,7 @@ class ScheduleSessionSerializer(serializers.ModelSerializer):
     room_code = serializers.CharField(source="room.code", read_only=True)
     room_name = serializers.CharField(source="room.name", read_only=True)
     session_type_label = serializers.CharField(source="get_session_type_display", read_only=True)
-    status_label = serializers.CharField(source="get_status_display", read_only=True)
+    status_label = serializers.SerializerMethodField()
     weekday = serializers.SerializerMethodField()
     is_locked = serializers.BooleanField(read_only=True)
     slot = serializers.CharField(read_only=True)
@@ -93,12 +101,18 @@ class ScheduleSessionSerializer(serializers.ModelSerializer):
             "group_label", "group", "teacher", "teacher_name", "room", "room_code", "room_name",
             "session_type", "session_type_label", "date", "weekday", "start_time", "end_time",
             "status", "status_label", "is_locked", "notes", "series_id",
-            "is_makeup", "original_session", "original", "active_makeup_id", "makeup_reason", "decision_reason",
+            "is_makeup", "is_extra", "extra_reason", "original_session", "original", "active_makeup_id", "makeup_reason", "decision_reason",
             "cancellation_reason", "published_at", "cancelled_at", "revision",
             "has_attendance_sheet", "can_move",
             "slot", "session_date", "created_at", "updated_at",
         )
         read_only_fields = fields
+
+    def get_status_label(self, obj) -> str:
+        """Un cours supplementaire en attente n'est pas un rattrapage."""
+        if obj.is_extra and obj.status == "REQUESTED":
+            return "Cours supplementaire demande"
+        return obj.get_status_display()
 
     def get_semester_label(self, obj) -> str:
         return obj.semester.label or f"S{obj.semester.number}"
@@ -183,6 +197,34 @@ class ConflictCheckSerializer(_SlotInputMixin):
 
 class ReasonSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, max_length=255, default="")
+
+
+class ExtraClassCreateSerializer(serializers.Serializer):
+    """Demande de cours supplementaire (l'enseignant est l'utilisateur courant)."""
+
+    module = serializers.PrimaryKeyRelatedField(
+        queryset=Module.objects.select_related(
+            "teaching_unit__semester__academic_year", "teaching_unit__program"
+        )
+    )
+    room = serializers.PrimaryKeyRelatedField(queryset=Room.objects.all())
+    date = serializers.DateField()
+    start_time = serializers.TimeField()
+    end_time = serializers.TimeField()
+    session_type = serializers.ChoiceField(choices=SessionType.choices, default=SessionType.CM)
+    group_label = serializers.RegexField(GROUP_LABEL_RE, required=False, allow_blank=True, default="")
+    teacher = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, allow_null=True
+    )
+    reason = serializers.CharField(max_length=255)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=255, default="")
+
+    def validate(self, attrs):
+        if attrs["end_time"] <= attrs["start_time"]:
+            raise serializers.ValidationError(
+                {"end_time": "L'heure de fin doit etre posterieure a l'heure de debut."}
+            )
+        return attrs
 
 
 class MakeupSerializer(serializers.Serializer):
@@ -381,6 +423,53 @@ class ExamUpdateSerializer(serializers.Serializer):
         if start is not None and end is not None and end <= start:
             raise serializers.ValidationError(
                 {"end_time": "L'heure de fin doit etre posterieure a l'heure de debut."}
+            )
+        return attrs
+
+
+class RoomBookingSerializer(serializers.ModelSerializer):
+    """Lecture d'une reservation directe de salle."""
+
+    start_time = serializers.TimeField(format="%H:%M")
+    end_time = serializers.TimeField(format="%H:%M")
+    room_code = serializers.CharField(source="room.code", read_only=True)
+    room_name = serializers.CharField(source="room.name", read_only=True)
+    teacher_name = serializers.SerializerMethodField()
+    teacher_matricule = serializers.CharField(source="teacher.matricule", read_only=True)
+    module_name = serializers.CharField(source="module.name", read_only=True, default="")
+    status_label = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = RoomBooking
+        fields = (
+            "id", "room", "room_code", "room_name", "teacher", "teacher_name",
+            "teacher_matricule", "module", "module_name", "course_label", "date",
+            "start_time", "end_time", "status", "status_label", "created_at",
+        )
+        read_only_fields = fields
+
+    def get_teacher_name(self, obj) -> str:
+        return str(getattr(obj.teacher, "nom_complet", "") or obj.teacher.matricule)
+
+
+class RoomBookingCreateSerializer(serializers.Serializer):
+    room = serializers.PrimaryKeyRelatedField(queryset=Room.objects.all())
+    module = serializers.PrimaryKeyRelatedField(
+        queryset=Module.objects.filter(is_active=True), required=False, allow_null=True
+    )
+    course_label = serializers.CharField(required=False, allow_blank=True, max_length=150, default="")
+    date = serializers.DateField()
+    start_time = serializers.TimeField()
+    end_time = serializers.TimeField()
+
+    def validate(self, attrs):
+        if attrs["end_time"] <= attrs["start_time"]:
+            raise serializers.ValidationError(
+                {"end_time": "L'heure de fin doit etre posterieure a l'heure de debut."}
+            )
+        if not attrs.get("module") and not (attrs.get("course_label") or "").strip():
+            raise serializers.ValidationError(
+                {"course_label": "Indiquez le cours ou la seance concernee par la reservation."}
             )
         return attrs
 

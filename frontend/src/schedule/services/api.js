@@ -98,7 +98,18 @@ export const scheduleApi = {
   // Rattrapages
   requestMakeup: (id, body) => call(`/schedule/sessions/${id}/makeup/`, { method: "POST", body }),
   decideMakeup: (id, action, reason = "") =>
-    call(`/schedule/sessions/${id}/makeup-décision/`, { method: "POST", body: { action, reason } }),
+    call(`/schedule/sessions/${id}/makeup-decision/`, { method: "POST", body: { action, reason } }),
+
+  // Cours supplementaires : demande de l'enseignant au departement
+  extraClasses: (params) => call(`/schedule/extra-classes/${qs(params)}`),
+  requestExtraClass: (body) => call("/schedule/extra-classes/", { method: "POST", body }),
+  decideExtraClass: (id, action, reason = "") =>
+    call(`/schedule/extra-classes/${id}/decision/`, { method: "POST", body: { action, reason } }),
+
+  // M2/M3 : compteur QR de 20 minutes (absence presumee + notifications)
+  qrDeadlines: (params) => call(`/schedule/qr-deadlines/${qs(params)}`),
+  qrDeadline: (id) => call(`/schedule/sessions/${id}/qr-deadline/`),
+  declareQrNoShow: (id) => call(`/schedule/sessions/${id}/qr-deadline/`, { method: "POST", body: {} }),
 
   // CDC M3 : absences enseignants
   teacherAbsences: () => call("/schedule/teacher-absences/"),
@@ -107,7 +118,7 @@ export const scheduleApi = {
   regularizeAbsence: (id, reason) =>
     call(`/schedule/teacher-absences/${id}/regularize/`, { method: "POST", body: { reason } }),
   decideAbsence: (id, action, reason = "") =>
-    call(`/schedule/teacher-absences/${id}/décision/`, { method: "POST", body: { action, reason } }),
+    call(`/schedule/teacher-absences/${id}/decision/`, { method: "POST", body: { action, reason } }),
 
   // CDC M1 / RG-02 : grille horaire officielle (normale ou Ramadan, pause du
   // departement) et calendrier academique. `date` selectionne la grille Ramadan.
@@ -141,6 +152,13 @@ export const scheduleApi = {
   updateRoom: (id, body) => call(`/schedule/rooms/${id}/`, { method: "PATCH", body }),
   availability: (params) => call(`/schedule/rooms/availability/${qs(params)}`),
 
+  // Reservation directe d'une salle par un enseignant (confirmation immediate,
+  // notification du departement, aucun circuit d'approbation).
+  roomBookings: (params) =>
+    call(`/schedule/room-bookings/${qs({ page_size: 200, ...params })}`).then(results),
+  createRoomBooking: (body) =>
+    call("/schedule/room-bookings/", { method: "POST", body }),
+
   // Publication
   publications: (params) => call(`/schedule/publications/${qs({ page_size: 100, ...params })}`).then(results),
   requestPublication: (semester, comment = "") =>
@@ -166,6 +184,8 @@ export const scheduleApi = {
   modules: (program) => call(`/modules/${qs({ program, page_size: 100 })}`).then(results),
   teachersFor: (module, academicYear) =>
     call(`/teaching-assignments/${qs({ module, academic_year: academicYear, page_size: 100 })}`).then(results),
+  /** Modules affectes a l'enseignant connecte (demande de cours supplementaire). */
+  myModules: () => call("/teaching-assignments/my-modules/").then(results),
   faculties: () => call(`/faculties/${qs({ page_size: 100 })}`).then(results),
   academicYears: () => call(`/academic-years/${qs({ page_size: 100 })}`).then(results),
 };

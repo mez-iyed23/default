@@ -55,7 +55,7 @@ function ProgressRing({ value, tone = "brand", label }) {
   const tour = 2 * Math.PI * rayon;
   const progression = Math.min(100, Math.max(0, value));
   const couleurs = {
-    brand: "#E2001A",
+    brand: "#0f766e",
     warning: "#D97706",
     danger: "#E11D48",
   };

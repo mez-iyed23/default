@@ -20,6 +20,43 @@ class ExclusionWorkflowTests(BaseAttendanceTest):
         self.client.force_authenticate(user or self.n1)
         return self.client.post(f"{API}/exclusions/", payload, format="json")
 
+    def test_n1_previews_the_real_attendance_history_before_forwarding(self):
+        self.client.force_authenticate(self.n1)
+        response = self.client.get(
+            f"{API}/exclusions/preview/",
+            {"student_id": self.student1.pk, "module_id": self.module.pk},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["student"]["id"], self.student1.pk)
+        self.assertEqual(response.data["module"]["id"], self.module.pk)
+        self.assertEqual(response.data["summary"]["unjustified_count"], 3)
+        self.assertEqual(len(response.data["history"]), 3)
+        first = response.data["history"][0]
+        self.assertIn("date", first)
+        self.assertIn("slot", first)
+        self.assertIn("absence_state_label", first)
+
+    def test_preview_is_reserved_to_the_department(self):
+        for user in (self.student1, self.teacher, self.n2):
+            self.client.force_authenticate(user)
+            response = self.client.get(
+                f"{API}/exclusions/preview/",
+                {"student_id": self.student1.pk, "module_id": self.module.pk},
+            )
+            self.assertEqual(response.status_code, 403, user)
+
+    def test_forwarding_notifies_the_dean_and_exposes_history(self):
+        Notification.objects.all().delete()
+        response = self.propose()
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.n2, title="Dossier d'exclusion transmis"
+            ).exists()
+        )
+        self.assertEqual(len(response.data["attendance_history"]), 3)
+        self.assertEqual(response.data["proposed_by_name"], self.n1.nom_complet)
+
     def test_n1_proposes_exclusion_with_attendance_snapshot(self):
         response = self.propose()
         self.assertEqual(response.status_code, 201, response.data)

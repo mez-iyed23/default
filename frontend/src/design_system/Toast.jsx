@@ -62,7 +62,7 @@ export function ToastProvider({ children }) {
               key={element.id}
               role={element.tone === "error" ? "alert" : "status"}
               className={[
-                "pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border p-3 shadow-overlay",
+                "pointer-events-auto toast-in flex w-full max-w-sm items-start gap-3 rounded-card border p-3 shadow-overlay",
                 config.wrapper,
               ].join(" ")}
             >

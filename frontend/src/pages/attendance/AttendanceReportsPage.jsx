@@ -25,7 +25,7 @@ const STATUT_LIBELLE = {
 export default function AttendanceReportsPage() {
   const { activeRole } = useAuth();
   const peutDecider = activeRole === "N1";
-  const peutSyncProgres = ["N1", "N2", "N3"].includes(activeRole);
+  const peutSyncProgres = ["N1", "N3"].includes(activeRole);
   const peutVoirTB01 = ["N1", "N2", "N3"].includes(activeRole);
 
   const [filtres, setFiltres] = useState({

@@ -289,6 +289,27 @@ export function listerExclusions(params = {}) {
   );
 }
 
+export function previsualiserExclusion(studentId, moduleId) {
+  return avecRepliM2(
+    () =>
+      api.get("/presences/exclusions/preview/", {
+        query: { student_id: studentId, module_id: moduleId },
+      }),
+    () => ({
+      student: { id: studentId, name: `Étudiant #${studentId}`, matricule: "" },
+      module: { id: moduleId, code: `M${moduleId}`, name: `Module #${moduleId}` },
+      summary: {
+        total_sessions: 0,
+        absent_count: 0,
+        justified_count: 0,
+        unjustified_count: 0,
+        attendance_rate: "0",
+      },
+      history: [],
+    }),
+  );
+}
+
 export function proposerExclusion(payload) {
   return avecRepliM2(
     () => api.post("/presences/exclusions/", payload),

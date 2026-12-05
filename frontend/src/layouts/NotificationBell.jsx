@@ -44,7 +44,8 @@ function lienProfond(notification) {
  * instruit, seuil d'absences dépassé), avec compteur de non-lues et action
  * « tout marquer comme lu ».
  */
-export default function NotificationBell({ className = "" }) {
+export default function NotificationBell({ className = "", tone = "light" }) {
+  const sombre = tone === "dark";
   const [ouvert, setOuvert] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [nonLues, setNonLues] = useState(0);
@@ -171,7 +172,12 @@ export default function NotificationBell({ className = "" }) {
         }
         aria-haspopup="true"
         aria-expanded={ouvert}
-        className="relative inline-flex size-11 items-center justify-center rounded-control border border-hairline text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:size-10"
+        className={[
+          "relative inline-flex size-11 items-center justify-center rounded-control transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 sm:size-10",
+          sombre
+            ? "text-brand-100/80 hover:bg-white/10 hover:text-white focus-visible:outline-white"
+            : "border border-hairline text-muted hover:bg-canvas hover:text-ink focus-visible:outline-brand-600",
+        ].join(" ")}
       >
         <Icone aria-hidden="true" className="size-5" />
         {nonLues > 0 ? (

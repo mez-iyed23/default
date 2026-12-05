@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Clock, QrCode, RefreshCw, Square, Users } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
+import QrNoShowCounter from "../../attendance/qr_attendance/QrNoShowCounter";
 import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge, useToast } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -165,6 +166,10 @@ export default function AttendanceQrPage() {
           {isDemo ? " Démarrez le backend Django pour générer un QR réel." : ""}
         </Alert>
       ) : null}
+
+      {/* M2/M3 : compteur de 20 minutes - sans QR, l'enseignant est declare
+          absent et le departement comme les etudiants sont notifies. */}
+      <QrNoShowCounter qrActive={Boolean(qr)} refreshTrigger={qr?.token ?? null} />
 
       {chargement ? (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

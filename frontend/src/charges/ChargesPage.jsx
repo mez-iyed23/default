@@ -828,7 +828,7 @@ function CampaignAdmin({ campaign, modules, candidates, onChanged }) {
 export default function ChargesPage() {
   const { activeRole, user } = useAuth();
   const isTeacher = activeRole === "A2";
-  const isAdmin = ["N1", "N2", "N3"].includes(activeRole) || Boolean(user?.is_superuser);
+  const isAdmin = ["N1", "N3"].includes(activeRole) || Boolean(user?.is_superuser);
 
   const [campaigns, setCampaigns] = useState([]);
   const [selectedId, setSelectedId] = useState("");

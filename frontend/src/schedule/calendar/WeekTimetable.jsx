@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { GripVertical } from "lucide-react";
 import { EmptyState } from "../../attendance/components/Feedback";
 import { formatDate, SessionCard, todayIso, WEEKDAYS } from "../components/ScheduleUi";
 import {
@@ -93,7 +94,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
 
   const today = todayIso();
   const days = week.days.filter((day, index) => index < 5 || day.sessions.length || dragging);
-  const dragEnabled = Boolean(onDropMove) && Boolean(loadGrid) && !busy;
+  const dragEnabled = Boolean(onDropMove) && !busy;
   const pendingSession = pending ? allSessions.find((item) => item.id === pending.id) : null;
   const duration = dragging ? durationOf(dragging) : 0;
 
@@ -220,7 +221,7 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
               <p className="week-day__empty">Libre</p>
             ) : (
               day.sessions.map((session) => {
-                const draggable = dragEnabled && canDrag(session);
+                const draggable = dragEnabled && session.status !== "CANCELLED";
                 const moving = pending?.id === session.id || dragging?.id === session.id;
                 return (
                   <div
@@ -251,7 +252,24 @@ export default function WeekTimetable({ week, renderActions, onDropMove, loadGri
                     }}
                     onDragEnd={endDrag}
                   >
-                    <SessionCard session={session} actions={renderActions?.(session)} />
+                    <SessionCard
+                      session={session}
+                      actions={
+                        <>
+                          {draggable ? (
+                            <button
+                              type="button"
+                              className="schedule-drag-handle"
+                              title="Maintenir et glisser pour changer l'horaire ou le jour"
+                            >
+                              <GripVertical aria-hidden="true" className="size-3.5" />
+                              <span>Déplacer</span>
+                            </button>
+                          ) : null}
+                          {renderActions?.(session)}
+                        </>
+                      }
+                    />
                   </div>
                 );
               })

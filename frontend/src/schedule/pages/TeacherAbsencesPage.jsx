@@ -9,11 +9,13 @@ const OPEN = ["DECLARED", "PRESUMED", "REGULARIZED"];
  * CDC M3 / TB-02 : absences des enseignants.
  *
  * * A2 : declare une absence avant sa seance, regularise un oubli ;
- * * N1/N2/N3 : tableau de bord du perimetre, confirme (annule la seance) ou leve.
+ * * N1/N3 : tableau de bord du perimetre, confirme (annule la seance) ou leve.
+ * * N2 (doyen) : consultation seule.
  */
 export default function TeacherAbsencesPage({ profile }) {
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
-  const isAdmin = (!roles.size && profile?.user?.is_superuser) || ["N1", "N2", "N3"].some((role) => roles.has(role));
+  // Le doyen (N2) consulte uniquement ; N1 decide, N3 supervise.
+  const isAdmin = (!roles.size && profile?.user?.is_superuser) || ["N1", "N3"].some((role) => roles.has(role));
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);

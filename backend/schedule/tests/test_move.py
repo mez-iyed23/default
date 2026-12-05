@@ -86,7 +86,7 @@ class SessionMoveTests(ScheduleTestCase):
         self.move(self.support, self.draft, 403, start_time="10:00", end_time="11:30")
         self.move(self.n1_math, self.draft, 404, start_time="10:00", end_time="11:30")  # hors perimetre
         foreign_n2 = self.user("N2FLE", "N2", "Autre", faculty=Faculty.objects.create(code="FLE", name="Lettres"))
-        self.move(foreign_n2, self.draft, 404, start_time="10:00", end_time="11:30")
+        self.move(foreign_n2, self.draft, 403, start_time="10:00", end_time="11:30")  # doyen lecture seule
         self.assertEqual(str(ScheduleSession.objects.get(pk=self.draft).start_time), "08:00:00")
 
     def test_can_move_hint_for_each_role(self):
@@ -97,8 +97,9 @@ class SessionMoveTests(ScheduleTestCase):
         n1_view = self.week_item(self.n1, self.draft)["can_move"]
         self.assertTrue(n1_view["allowed"])
         self.assertTrue(n1_view["requires_reason"])
+        # Doyen (N2) : consultation seule, aucune correction d'EDT.
         self.assertEqual(self.week_item(self.n2, self.draft)["can_move"],
-                         {"allowed": True, "requires_reason": True, "reason": ""})
+                         {"allowed": False, "requires_reason": False, "reason": "Consultation seule."})
         for reader in (self.teacher, self.student1):
             hint = self.week_item(reader, self.draft)["can_move"]
             self.assertEqual((hint["allowed"], hint["reason"]), (False, "Consultation seule."))
@@ -119,27 +120,30 @@ class SessionMoveTests(ScheduleTestCase):
                   change_reason="Salle indisponible")
         self.assertGreater(Notification.objects.filter(recipient=self.student1).count(), before)
         self.assertEqual(ScheduleSession.objects.get(pk=self.draft).status, "PUBLISHED")
-        # N2 conserve le droit de correction motivee sur son perimetre.
-        self.move(self.n2, self.draft, 200, start_time="14:00", end_time="15:30",
+        # Le doyen (N2) ne corrige pas l'EDT, meme motive.
+        self.move(self.n2, self.draft, 403, start_time="14:00", end_time="15:30",
+                  change_reason="Reorganisation de la semaine")
+        # N3 (supervision) conserve le droit de correction motivee.
+        self.move(self.n3, self.draft, 200, start_time="14:00", end_time="15:30",
                   change_reason="Reorganisation de la semaine")
 
     def test_cancelled_session_cannot_be_moved(self):
         self.publish_all()
         self.as_user(self.n1).post(f"{API}/sessions/{self.draft}/cancel/", {"reason": "Greve"}, format="json")
-        self.assertFalse(self.week_item(self.n2, self.draft)["can_move"]["allowed"])
-        self.move(self.n2, self.draft, 409, start_time="10:00", end_time="11:30", change_reason="x")
+        self.assertFalse(self.week_item(self.n3, self.draft)["can_move"]["allowed"])
+        self.move(self.n3, self.draft, 409, start_time="10:00", end_time="11:30", change_reason="x")
 
     # ------------------------------------------------------------------ P3
     def test_published_session_with_attendance_sheet_cannot_be_moved(self):
         self.publish_all()
         session = self.as_user(self.teacher).get(f"{API}/sessions/{self.draft}/").data
         self.assertEqual(p3_open(self.as_user(self.teacher), session).status_code, 201)
-        item = self.week_item(self.n2, self.draft)
+        item = self.week_item(self.n3, self.draft)
         self.assertTrue(item["has_attendance_sheet"])
         self.assertFalse(item["can_move"]["allowed"])
         self.assertIn("feuille de presence", item["can_move"]["reason"])
-        self.move(self.n2, self.draft, 409, start_time="10:00", end_time="11:30", change_reason="x")
-        self.move(self.n2, self.draft, 200, room=self.room2.pk, change_reason="Salle plus grande")  # salle : permise
+        self.move(self.n3, self.draft, 409, start_time="10:00", end_time="11:30", change_reason="x")
+        self.move(self.n3, self.draft, 200, room=self.room2.pk, change_reason="Salle plus grande")  # salle : permise
 
     def test_draft_linked_to_an_attendance_sheet_cannot_be_moved(self):
         session = self.as_user(self.n1).get(f"{API}/sessions/{self.draft}/").data

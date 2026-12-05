@@ -102,6 +102,77 @@ class Room(TimeStampedModel):
         return self.department_id is None or self.department_id == department_id
 
 
+class RoomBooking(TimeStampedModel):
+    """Reservation directe d'une salle par un enseignant (sans validation N1).
+
+    Le CDC M1 prevoit que l'enseignant resserve une salle pour un cours ou une
+    seance ponctuelle. La reservation est confirmee immediatement apres
+    validation des conflits ; le departement (N1) recoit une notification
+    d'information, sans circuit REQUESTED/APPROVED.
+    """
+
+    class Status(models.TextChoices):
+        CONFIRMED = "CONFIRMED", "Confirmee"
+        CANCELLED = "CANCELLED", "Annulee"
+
+    room = models.ForeignKey(
+        Room, on_delete=models.PROTECT, related_name="bookings", verbose_name="salle"
+    )
+    teacher = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="room_bookings",
+        verbose_name="enseignant",
+    )
+    module = models.ForeignKey(
+        "academic_structure.Module",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="room_bookings",
+        verbose_name="module",
+        help_text="Cours concerne, si la reservation est liee a un module.",
+    )
+    course_label = models.CharField(
+        "cours / seance",
+        max_length=150,
+        blank=True,
+        default="",
+        help_text="Intitule libre du cours ou de la seance reservee.",
+    )
+    date = models.DateField("date")
+    start_time = models.TimeField("debut")
+    end_time = models.TimeField("fin")
+    status = models.CharField(
+        "statut", max_length=12, choices=Status.choices, default=Status.CONFIRMED
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="creee par",
+    )
+
+    class Meta:
+        verbose_name = "reservation de salle"
+        verbose_name_plural = "reservations de salles"
+        ordering = ("date", "start_time", "pk")
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(end_time__gt=F("start_time")), name="room_booking_end_after_start"
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["date", "room"], name="booking_date_room_idx"),
+            models.Index(fields=["teacher", "date"], name="booking_teacher_date_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.room.code} {self.date} {self.start_time:%H:%M}-{self.end_time:%H:%M}"
+
+
 class ScheduleSession(TimeStampedModel):
     """Seance planifiee de l'emploi du temps (cours, TD, TP, rattrapage)."""
 
@@ -159,6 +230,13 @@ class ScheduleSession(TimeStampedModel):
 
     # Serie hebdomadaire (creation groupee d'un meme creneau sur plusieurs semaines).
     series_id = models.UUIDField("serie", null=True, blank=True, db_index=True)
+
+    # Cours supplementaire : seance libre demandee par l'enseignant au
+    # departement (aucune seance d'origine, contrairement au rattrapage).
+    is_extra = models.BooleanField("cours supplementaire", default=False, db_index=True)
+    extra_reason = models.CharField(
+        "motif du cours supplementaire", max_length=255, blank=True, default=""
+    )
 
     # Rattrapage (bonus) : seance qui remplace une seance annulee.
     is_makeup = models.BooleanField("rattrapage", default=False)

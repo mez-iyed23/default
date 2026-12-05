@@ -30,6 +30,8 @@ export default function Modal({
   const descriptionId = useId();
   const dialogue = useRef(null);
   const focusInitial = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -37,7 +39,7 @@ export default function Modal({
     focusInitial.current = document.activeElement;
     const surTouche = (event) => {
       if (event.key === "Escape") {
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (event.key !== "Tab") return;
@@ -68,7 +70,7 @@ export default function Modal({
       document.body.style.overflow = overflowInitial;
       focusInitial.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 

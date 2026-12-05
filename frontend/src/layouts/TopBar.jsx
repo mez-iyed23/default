@@ -37,14 +37,14 @@ export default function TopBar({ fil, onOpenMobile, onOpenProfile }) {
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-hairline bg-white/95 backdrop-blur-sm print:hidden">
+    <header className="shell-dark sticky top-0 z-30 print:hidden">
       <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8">
         <IconButton
           label={t("shell.menu.open")}
           variant="ghost"
           size="md"
           onClick={onOpenMobile}
-          className="lg:hidden"
+          className="!text-brand-100/80 hover:!bg-white/10 hover:!text-white lg:hidden"
         >
           <Menu aria-hidden="true" className="size-5" />
         </IconButton>
@@ -52,13 +52,14 @@ export default function TopBar({ fil, onOpenMobile, onOpenProfile }) {
         <Breadcrumbs
           items={elementsFil}
           ariaLabel={t("shell.breadcrumb")}
+          tone="dark"
           className="hidden min-w-0 flex-1 sm:block"
         />
 
         <div className="ms-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           <Dropdown
             align="end"
-            buttonClassName="min-h-11 sm:min-h-10 px-2 sm:px-3"
+            buttonClassName="min-h-11 sm:min-h-10 px-2 sm:px-3 !border-white/15 !bg-white/8 !text-white hover:!bg-white/15"
             items={langues.map((langue) => ({
               label: langue.label,
               icon: langue.code === lang ? "✓" : undefined,
@@ -66,7 +67,7 @@ export default function TopBar({ fil, onOpenMobile, onOpenProfile }) {
             }))}
           >
             <span className="flex items-center gap-1.5">
-              <Languages aria-hidden="true" className="size-4 text-muted" />
+              <Languages aria-hidden="true" className="size-4 text-brand-100/80" />
               <span className="hidden text-sm font-medium sm:inline">
                 {langues.find((langue) => langue.code === lang)?.label}
               </span>
@@ -74,11 +75,11 @@ export default function TopBar({ fil, onOpenMobile, onOpenProfile }) {
             </span>
           </Dropdown>
 
-          <NotificationBell />
+          <NotificationBell tone="dark" />
 
           <Dropdown
             align="end"
-            buttonClassName="min-h-11 sm:min-h-10 ps-2 pe-2 sm:pe-3"
+            buttonClassName="min-h-11 sm:min-h-10 ps-2 pe-2 sm:pe-3 !border-white/15 !bg-white/8 !text-white hover:!bg-white/15"
             items={[
               {
                 label: t("shell.profile.details"),
@@ -103,10 +104,10 @@ export default function TopBar({ fil, onOpenMobile, onOpenProfile }) {
                 </span>
               )}
               <span className="hidden min-w-0 text-start sm:block">
-                <span className="block max-w-[10rem] truncate text-sm font-medium text-ink">
+                <span className="block max-w-[10rem] truncate text-sm font-medium text-white">
                   {nom}
                 </span>
-                <span className="block truncate text-[11px] text-muted">
+                <span className="block truncate text-[11px] text-brand-200/75">
                   {activeRole ? `${activeRole} · ${roleLabel(activeRole)}` : "—"}
                 </span>
               </span>

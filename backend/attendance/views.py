@@ -667,6 +667,26 @@ class ReportDecisionView(APIView):
         return Response(AttendanceAlertSerializer(alert).data)
 
 
+class ExclusionPreviewView(APIView):
+    """Revue N1 : historique de presence reel avant transmission au doyen."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        student_id = _int_param(request.query_params, "student_id")
+        module_id = _int_param(request.query_params, "module_id")
+        if not student_id or not module_id:
+            return Response(
+                {"detail": "Les parametres student_id et module_id sont obligatoires."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            exclusion_service.preview(
+                reviewer=request.user, student_id=student_id, module_id=module_id
+            )
+        )
+
+
 class ExclusionListCreateView(APIView):
     """B2 - N1 propose, N1/N2/A2 consultent, l'etudiant voit ses dossiers."""
 

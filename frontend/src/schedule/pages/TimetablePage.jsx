@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
 import TeacherAttendancePage from "../../attendance/manual_attendance/TeacherAttendancePage";
 import WeekTimetable from "../calendar/WeekTimetable";
+import WeekGrid from "../calendar/WeekGrid";
 import scheduleApi from "../services/api";
 import SessionForm from "../sessions/SessionForm";
 import MakeupForm from "../sessions/MakeupForm";
+import ExtraClassForm from "../sessions/ExtraClassForm";
 import MoveDialog from "../sessions/MoveDialog";
 import { canDrag, conflictPayload, performMove } from "../calendar/dragMove";
 import {
@@ -19,7 +21,7 @@ import {
   WEEKDAYS,
 } from "../components/ScheduleUi";
 
-const ADMIN = ["N1", "N2", "N3"];
+const ADMIN = ["N1", "N3"];
 
 /**
  * Emploi du temps : vue hebdomadaire ou semestrielle.
@@ -33,11 +35,15 @@ export default function TimetablePage({ profile }) {
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
   const superuser = !roles.size && profile?.user?.is_superuser;
   const isAdmin = superuser || ADMIN.some((role) => roles.has(role));
-  const canCorrect = superuser || roles.has("N2") || roles.has("N3");
+  // Le doyen (N2) consulte l'emploi du temps mais ne le modifie jamais :
+  // seul le departement (N1) et la supervision (N3) ecrivent.
+  const canWrite = superuser || roles.has("N1") || roles.has("N3");
+  const canCorrect = canWrite;
   const isTeacher = roles.has("A2");
   const userId = profile?.user?.id;
 
   const [view, setView] = useState("week");
+  const [layout, setLayout] = useState("grid");
   const [date, setDate] = useState(todayIso());
   const [filters, setFilters] = useState({ program: "", semester: "", level: "", group_label: "", module: "", room: "", teacher: "", status: "" });
   const [mine, setMine] = useState(isTeacher && !isAdmin);
@@ -194,24 +200,13 @@ export default function TimetablePage({ profile }) {
     setMoveConflicts([]);
     setMoving(true);
     try {
-      if (session.can_move?.requires_reason) {
-        setPendingMove({ id: session.id, ...target });
-        try {
-          const check = await scheduleApi.checkConflicts(conflictPayload(session, target));
-          if (check.has_conflicts) {
-            moveFailed({ conflicts: check.conflicts });
-            return;
-          }
-        } catch (err) {
-          moveFailed({ conflicts: [], message: err.message });
-          return;
-        } finally {
-          setPendingMove(null);
-        }
-        setDialog({ type: "move", session, target });
-        return;
-      }
-      const result = await performMove({ api: scheduleApi, session, target, onPending: setPendingMove });
+      const result = await performMove({
+        api: scheduleApi,
+        session,
+        target,
+        reason: "Déplacement par glisser-déposer",
+        onPending: setPendingMove,
+      });
       if (result.ok) moved(result.session);
       else moveFailed(result);
     } finally {
@@ -237,7 +232,7 @@ export default function TimetablePage({ profile }) {
 
   const renderActions = (session) => {
     const buttons = [];
-    if (isAdmin && canDrag(session)) {
+    if (canWrite && canDrag(session)) {
       buttons.push(
         <button
           key="move"
@@ -274,15 +269,15 @@ export default function TimetablePage({ profile }) {
       session.status === "CANCELLED" &&
       !session.is_makeup &&
       !session.active_makeup_id &&
-      (isAdmin || (isTeacher && own))
+      (canWrite || (isTeacher && own))
     ) {
       buttons.push(
         <button key="makeup" type="button" className="btn-secondary btn-small" onClick={() => setDialog({ type: "makeup", session })}>
-          {isAdmin ? "Programmer un rattrapage" : "Demander un rattrapage"}
+          {canWrite ? "Programmer un rattrapage" : "Demander un rattrapage"}
         </button>,
       );
     }
-    if (isAdmin && session.status === "DRAFT") {
+    if (canWrite && session.status === "DRAFT") {
       buttons.push(
         <button key="edit" type="button" className="btn-secondary btn-small" onClick={() => setDialog({ type: "edit", session })}>
           Modifier
@@ -301,7 +296,7 @@ export default function TimetablePage({ profile }) {
         </button>,
       );
     }
-    if (isAdmin && session.status === "PUBLISHED") {
+    if (canWrite && session.status === "PUBLISHED") {
       if (canCorrect) {
         buttons.push(
           <button key="correct" type="button" className="btn-secondary btn-small" onClick={() => setDialog({ type: "edit", session })}>
@@ -315,9 +310,23 @@ export default function TimetablePage({ profile }) {
         </button>,
       );
     }
-    if (isAdmin && session.status === "REQUESTED") {
+    if (canWrite && session.status === "REQUESTED") {
+      const extra = Boolean(session.is_extra);
       buttons.push(
-        <button key="approve" type="button" className="btn-primary btn-small" onClick={() => run(() => scheduleApi.decideMakeup(session.id, "APPROVE"), "Rattrapage valide et publie.")}>
+        <button
+          key="approve"
+          type="button"
+          className="btn-primary btn-small"
+          onClick={() =>
+            run(
+              () =>
+                extra
+                  ? scheduleApi.decideExtraClass(session.id, "APPROVE")
+                  : scheduleApi.decideMakeup(session.id, "APPROVE"),
+              extra ? "Cours supplementaire valide et publie." : "Rattrapage valide et publie.",
+            )
+          }
+        >
           Valider
         </button>,
         <button key="reject" type="button" className="btn-danger btn-small" onClick={() => setDialog({ type: "reject", session, reason: "" })}>
@@ -341,6 +350,31 @@ export default function TimetablePage({ profile }) {
             </button>
           </div>
           <div className="no-print flex flex-wrap items-center gap-2">
+            {view === "week" ? (
+              <div className="flex items-center gap-1" role="group" aria-label="Affichage de la semaine">
+                <button
+                  type="button"
+                  className={layout === "grid" ? "btn-primary btn-small" : "btn-secondary btn-small"}
+                  aria-pressed={layout === "grid"}
+                  onClick={() => setLayout("grid")}
+                >
+                  Grille horaire
+                </button>
+                <button
+                  type="button"
+                  className={layout === "cards" ? "btn-primary btn-small" : "btn-secondary btn-small"}
+                  aria-pressed={layout === "cards"}
+                  onClick={() => setLayout("cards")}
+                >
+                  Cartes
+                </button>
+              </div>
+            ) : null}
+            {isTeacher ? (
+              <button type="button" className="btn-secondary btn-small" onClick={() => setDialog({ type: "extra" })}>
+                Demander un cours supplementaire
+              </button>
+            ) : null}
             <button
               type="button"
               className="btn-secondary btn-small"
@@ -490,12 +524,14 @@ export default function TimetablePage({ profile }) {
 
       {loading ? (
         <p className="p-4 text-center text-sm text-slate-500">Chargement de l'emploi du temps...</p>
+      ) : view === "week" && layout === "grid" ? (
+        <WeekGrid week={week} renderActions={renderActions} onDropMove={canWrite ? handleDrop : undefined} />
       ) : view === "week" ? (
         <WeekTimetable
           week={week}
           renderActions={renderActions}
-          onDropMove={isAdmin ? handleDrop : undefined}
-          loadGrid={isAdmin ? loadGrid : undefined}
+          onDropMove={canWrite ? handleDrop : undefined}
+          loadGrid={canWrite ? loadGrid : undefined}
           pending={pendingMove}
           busy={moving}
         />
@@ -534,11 +570,23 @@ export default function TimetablePage({ profile }) {
           />
         </Modal>
       ) : null}
+      {dialog?.type === "extra" ? (
+        <Modal title="Demander un cours supplementaire" onClose={() => setDialog(null)}>
+          <ExtraClassForm
+            onSaved={(extra) =>
+              done(
+                `Demande envoyee au departement pour le ${formatDate(extra.date)} ${extra.start_time}-${extra.end_time}.`,
+              )
+            }
+            onCancel={() => setDialog(null)}
+          />
+        </Modal>
+      ) : null}
       {dialog?.type === "makeup" ? (
         <Modal title="Rattrapage" onClose={() => setDialog(null)}>
           <MakeupForm
             original={dialog.session}
-            isAdmin={isAdmin}
+            isAdmin={canWrite}
             onSaved={(makeup) =>
               done(makeup.status === "PUBLISHED" ? "Rattrapage programme et notifie." : "Demande de rattrapage envoyee.")
             }
@@ -547,7 +595,16 @@ export default function TimetablePage({ profile }) {
         </Modal>
       ) : null}
       {dialog?.type === "cancel" || dialog?.type === "reject" ? (
-        <Modal title={dialog.type === "cancel" ? "Annuler la séance" : "Refuser le rattrapage"} onClose={() => setDialog(null)}>
+        <Modal
+          title={
+            dialog.type === "cancel"
+              ? "Annuler la séance"
+              : dialog.session.is_extra
+                ? "Refuser le cours supplementaire"
+                : "Refuser le rattrapage"
+          }
+          onClose={() => setDialog(null)}
+        >
           <form
             className="flex flex-col gap-3"
             onSubmit={(event) => {
@@ -556,8 +613,14 @@ export default function TimetablePage({ profile }) {
                 () =>
                   dialog.type === "cancel"
                     ? scheduleApi.cancelSession(dialog.session.id, dialog.reason)
-                    : scheduleApi.decideMakeup(dialog.session.id, "REJECT", dialog.reason),
-                dialog.type === "cancel" ? "Séance annulée ; enseignant et étudiants notifies." : "Rattrapage refuse.",
+                    : dialog.session.is_extra
+                      ? scheduleApi.decideExtraClass(dialog.session.id, "REJECT", dialog.reason)
+                      : scheduleApi.decideMakeup(dialog.session.id, "REJECT", dialog.reason),
+                dialog.type === "cancel"
+                  ? "Séance annulée ; enseignant et étudiants notifies."
+                  : dialog.session.is_extra
+                    ? "Cours supplementaire refuse."
+                    : "Rattrapage refuse.",
               );
             }}
           >

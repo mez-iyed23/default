@@ -144,7 +144,7 @@ class ScheduleTestCase(APITestCase):
         semester = semester or self.semester
         response = self.as_user(self.n1).post(f"{API}/publications/", {"semester": semester.pk}, format="json")
         self.assertEqual(response.status_code, 201, response.data)
-        approved = self.as_user(self.n2).post(f"{API}/publications/{response.data['id']}/approve/", {}, format="json")
+        approved = self.as_user(self.n3).post(f"{API}/publications/{response.data['id']}/approve/", {}, format="json")
         self.assertEqual(approved.status_code, 200, approved.data)
         return approved
 

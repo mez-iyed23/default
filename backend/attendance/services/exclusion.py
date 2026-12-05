@@ -6,11 +6,14 @@ import uuid
 from academic_structure.models import Module
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
+from authorization.models import UserRole
+
 from ..constants import ExclusionStatus
-from ..models import AbsenceCounter, ExclusionCase
+from ..models import AbsenceCounter, AttendanceRecord, ExclusionCase
 from ..notifications import notify
 from ..permissions import FACULTY_ROLES, REVIEW_ROLES, display_name, has_scoped_role
 from .audit import log
@@ -43,6 +46,87 @@ def verify_url(token: str) -> str:
     base = str(getattr(settings, "ATTENDANCE_VERIFY_BASE_URL", "") or "").rstrip("/")
     path = f"/api/v1/attendance/exclusions/verify/{token}/"
     return f"{base}{path}" if base else path
+
+
+def attendance_history(*, student_id: int, module_id: int, limit: int = 120) -> list[dict]:
+    """Historique reel de presence de l'etudiant sur le module (lecture seule)."""
+    records = (
+        AttendanceRecord.objects.filter(
+            student_id=student_id, attendance_session__module_id=module_id
+        )
+        .select_related("attendance_session")
+        .order_by("-attendance_session__session_date", "-attendance_session__slot")[:limit]
+    )
+    return [
+        {
+            "id": record.pk,
+            "date": record.attendance_session.session_date.isoformat(),
+            "slot": record.attendance_session.slot,
+            "status": record.status,
+            "status_label": record.get_status_display(),
+            "absence_state": record.absence_state,
+            "absence_state_label": record.get_absence_state_display(),
+            "method": record.method,
+        }
+        for record in records
+    ]
+
+
+def preview(*, reviewer, student_id: int, module_id: int) -> dict:
+    """Dossier prepare pour le departement : identite, compteurs et historique reel."""
+    module = _module_or_400(module_id)
+    program = module.teaching_unit.program
+    if not has_scoped_role(reviewer, REVIEW_ROLES, program):
+        raise PermissionDenied(
+            "Seul le departement (N1) du parcours peut instruire une exclusion."
+        )
+    from authentication.models import User
+
+    student = User.objects.filter(pk=student_id).first()
+    if student is None:
+        raise ValidationError({"student_id": ["Etudiant introuvable."]})
+    counter = AbsenceCounter.objects.filter(student_id=student_id, module=module).first()
+    return {
+        "student": {
+            "id": student.pk,
+            "matricule": getattr(student, "matricule", ""),
+            "name": display_name(student),
+        },
+        "module": {
+            "id": module.pk,
+            "code": getattr(module, "full_code", "") or module.code,
+            "name": module.name,
+        },
+        "summary": {
+            "total_sessions": getattr(counter, "total_sessions", 0),
+            "absent_count": getattr(counter, "absent_count", 0),
+            "justified_count": getattr(counter, "justified_count", 0),
+            "unjustified_count": getattr(counter, "unjustified_count", 0),
+            "attendance_rate": str(getattr(counter, "attendance_rate", 0)),
+        },
+        "history": attendance_history(student_id=student_id, module_id=module.pk),
+    }
+
+
+def _faculty_recipients(program) -> list:
+    """Comptes N2 (doyen) competents pour le parcours de l'etudiant."""
+    grants = UserRole.objects.filter(role__code="N2", is_active=True).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    )
+    grants = grants.filter(
+        Q(faculty_id=program.department.faculty_id)
+        | Q(department_id=program.department_id)
+        | Q(program_id=program.pk)
+        | Q(department__isnull=True, faculty__isnull=True, program__isnull=True)
+    )
+    recipients = []
+    seen = set()
+    for grant in grants.select_related("user"):
+        if grant.user_id in seen or not grant.user.is_active:
+            continue
+        seen.add(grant.user_id)
+        recipients.append(grant.user)
+    return recipients
 
 
 def _module_or_400(module_id) -> Module:
@@ -119,6 +203,20 @@ def propose(
     if case is None:
         raise ValidationError(
             {"detail": "Impossible d'attribuer une reference, merci de reessayer."}
+        )
+
+    # Transmission au doyen : le dossier ne peut lui parvenir qu'apres la
+    # revue du departement (aucune creation directe cote N2).
+    for recipient in _faculty_recipients(program):
+        notify(
+            recipient,
+            "Dossier d'exclusion transmis",
+            f"Le departement a transmis le dossier {case.reference} pour "
+            f"{display_name(case.student)} (module {module.name}). "
+            f"Motif : {reason}",
+            data={"reference": case.reference, "status": case.status},
+            level="warning",
+            target_id=case.reference,
         )
 
     log(

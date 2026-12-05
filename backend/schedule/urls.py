@@ -16,6 +16,7 @@ urlpatterns = [
     # Salles et disponibilite (R13)
     path("rooms/", views.RoomListCreateView.as_view(), name="room-list"),
     path("rooms/availability/", views.RoomAvailabilityView.as_view(), name="room-availability"),
+    path("room-bookings/", views.RoomBookingListCreateView.as_view(), name="room-booking-list"),
     path("rooms/<int:pk>/", views.RoomDetailView.as_view(), name="room-detail"),
     # Seances
     path("sessions/", views.SessionListCreateView.as_view(), name="session-list"),
@@ -26,6 +27,16 @@ urlpatterns = [
     # Rattrapages (bonus)
     path("sessions/<int:pk>/makeup/", views.MakeupCreateView.as_view(), name="session-makeup"),
     path("sessions/<int:pk>/makeup-decision/", views.MakeupDecisionView.as_view(), name="makeup-decision"),
+    # Cours supplementaires demandes par l'enseignant au departement
+    path("extra-classes/", views.ExtraClassListCreateView.as_view(), name="extra-class-list"),
+    path(
+        "extra-classes/<int:pk>/decision/",
+        views.ExtraClassDecisionView.as_view(),
+        name="extra-class-decision",
+    ),
+    # M2/M3 : compteur QR de 20 minutes (absence presume + notifications)
+    path("qr-deadlines/", views.QrDeadlineListView.as_view(), name="qr-deadline-list"),
+    path("sessions/<int:pk>/qr-deadline/", views.SessionNoShowView.as_view(), name="session-qr-deadline"),
     # CDC M3 : absences enseignants
     path("sessions/<int:pk>/absence/", views.SessionAbsenceDeclareView.as_view(), name="session-absence"),
     # CDC M1 : examens (EMD)

@@ -28,6 +28,7 @@ from .. import events
 from ..conflict_detection.services import lock_slots, raise_if_conflicts
 from ..constants import (
     ADMIN_ROLES,
+    COURSE_WRITE_ROLES,
     PUBLICATION_APPROVER_ROLES,
     PublicationStatus,
     SessionStatus,
@@ -81,7 +82,7 @@ def _blocking_conflicts(sessions) -> list[dict]:
 
 def request_publication(*, actor, semester, comment: str = "", request=None) -> TimetablePublication:
     program = semester.program
-    ensure_program_admin(actor, program)
+    ensure_program_admin(actor, program, COURSE_WRITE_ROLES)
     with transaction.atomic():
         drafts = list(
             ScheduleSession.objects.select_for_update()
@@ -141,7 +142,7 @@ def publish_timetable(*, actor, semester, comment: str = "", request=None) -> Ti
     département est refusé) et la revalidation E-05 a lieu dans ``_publish``.
     """
     program = semester.program
-    ensure_program_admin(actor, program, ADMIN_ROLES)
+    ensure_program_admin(actor, program, COURSE_WRITE_ROLES)
     with transaction.atomic():
         drafts = list(
             ScheduleSession.objects.select_for_update()

@@ -10,12 +10,14 @@ export default function Breadcrumbs({
   items = [],
   ariaLabel = "Fil d'Ariane",
   className = "",
+  tone = "light",
 }) {
   if (items.length === 0) return null;
+  const sombre = tone === "dark";
 
   return (
     <nav aria-label={ariaLabel} className={["min-w-0", className].join(" ")}>
-      <ol className="flex flex-wrap items-center gap-1 text-xs text-muted">
+      <ol className={`flex flex-wrap items-center gap-1 text-xs ${sombre ? "text-brand-100/80" : "text-muted"}`}>
         {items.map((item, index) => {
           const dernier = index === items.length - 1;
           return (
@@ -23,17 +25,25 @@ export default function Breadcrumbs({
               {index > 0 ? (
                 <ChevronRight
                   aria-hidden="true"
-                  className="rtl-flip size-3.5 shrink-0 text-slate-400"
+                  className={`rtl-flip size-3.5 shrink-0 ${sombre ? "text-brand-300/60" : "text-slate-400"}`}
                 />
               ) : null}
               {dernier || !item.to ? (
-                <span aria-current={dernier ? "page" : undefined} className="truncate font-medium text-ink">
+                <span
+                  aria-current={dernier ? "page" : undefined}
+                  className={`truncate font-medium ${sombre ? "text-white" : "text-ink"}`}
+                >
                   {item.label}
                 </span>
               ) : (
                 <Link
                   to={item.to}
-                  className="truncate rounded-sm transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+                  className={[
+                    "truncate rounded-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2",
+                    sombre
+                      ? "hover:text-white focus-visible:outline-white"
+                      : "hover:text-ink focus-visible:outline-brand-600",
+                  ].join(" ")}
                 >
                   {item.label}
                 </Link>

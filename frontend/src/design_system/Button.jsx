@@ -45,9 +45,9 @@ const Button = forwardRef(function Button(
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={[
-        "inline-flex items-center justify-center font-medium transition-colors",
+        "inline-flex items-center justify-center font-medium press-scale",
         "focus-visible:outline-2 focus-visible:outline-offset-2",
-        "disabled:cursor-not-allowed",
+        "disabled:cursor-not-allowed disabled:active:scale-100",
         VARIANTS[variant] ?? VARIANTS.primary,
         SIZES[size] ?? SIZES.md,
         fullWidth ? "w-full" : "",
