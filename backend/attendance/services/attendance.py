@@ -610,3 +610,66 @@ def scan_qr(student, token: str, *, request=None) -> dict:
         "module_label": session.module_label,
         "group_label": session.group_label,
     }
+
+
+@transaction.atomic
+def set_status(
+    session: AttendanceSession,
+    actor,
+    *,
+    matricule: str | None = None,
+    student_id: int | None = None,
+    status: str = AttendanceStatus.PRESENT,
+    request=None,
+) -> AttendanceRecord:
+    """Bascule manuelle Present / Absent de l'appel du groupe (mobile A2).
+
+    Contrairement a ``mark``, un enregistrement deja present est mis a jour
+    au lieu de produire un 409 : l'enseignant corrige un pointage pendant
+    l'appel. Les compteurs et alertes sont recalcules a chaque changement.
+    """
+    ensure_owner(session, actor)
+    normalized = str(status or "").upper()
+    if normalized not in VALID_STATUSES:
+        raise ValidationError({"status": ["Valeur attendue : PRESENT ou ABSENT."]})
+    _lock(session)
+    entry = _resolve_entry(session, matricule=matricule, student_id=student_id)
+    record = AttendanceRecord.objects.filter(
+        attendance_session=session, student_id=entry["id"]
+    ).first()
+
+    if record is None:
+        record = _new_record(
+            session, entry, normalized, AttendanceMethod.MANUAL, actor
+        )
+        _insert_records([record])
+    elif record.status != normalized:
+        record.status = normalized
+        record.absence_state = (
+            AbsenceState.NONE
+            if normalized == AttendanceStatus.PRESENT
+            else AbsenceState.UNJUSTIFIED
+        )
+        record.marked_by = actor if getattr(actor, "is_authenticated", False) else None
+        record.marked_at = timezone.now()
+        record.save(
+            update_fields=[
+                "status",
+                "absence_state",
+                "marked_by",
+                "marked_at",
+                "updated_at",
+            ]
+        )
+
+    counter = recalculate(record.student_id, session.module_id)
+    evaluate(counter)
+    log(
+        actor,
+        "ATTENDANCE_TOGGLED",
+        target=record,
+        request=request,
+        status=normalized,
+        session_id=session.pk,
+    )
+    return record

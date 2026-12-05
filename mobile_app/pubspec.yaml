@@ -1,5 +1,5 @@
 name: r2_mobile
-description: Application mobile R2 Pédagogie — emploi du temps, présences QR et notifications.
+description: تطبيق الهاتف R2 Pédagogie — فضاء الطالب وفضاء الأستاذ.
 publish_to: "none"
 version: 1.0.0+1
 
@@ -9,10 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  http: ^1.2.2
+  dio: ^5.7.0
   shared_preferences: ^2.3.2
   mobile_scanner: ^5.2.3
-  flutter_svg: ^2.0.10+1
+  qr_flutter: ^4.1.0
+  flutter_local_notifications: 17.2.3
 
 dev_dependencies:
   flutter_test:

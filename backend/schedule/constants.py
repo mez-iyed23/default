@@ -8,6 +8,8 @@ class SessionType(models.TextChoices):
     CM = "CM", "Cours magistral"
     TD = "TD", "Travaux diriges"
     TP = "TP", "Travaux pratiques"
+    #: Session d'examen (EMD) : affichee dans l'emploi du temps de l'etudiant.
+    EMD = "EMD", "Examen (EMD)"
 
 
 class SessionStatus(models.TextChoices):

@@ -1,16 +1,18 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../models/auth_session.dart';
+import '../models/mobile_session.dart';
 import 'app_config.dart';
 
-/// Persistance locale du jeton, du profil et de l'adresse du serveur.
+/// Persistance locale du jeton, du profil, de l'adresse du serveur et du thème.
 class SessionStore {
   SessionStore._(this._prefs);
 
   static const String _baseUrlKey = 'base_url';
-  static const String _sessionKey = 'auth_session';
+  static const String _sessionKey = 'mobile_session';
+  static const String _themeKey = 'theme_mode';
 
   final SharedPreferences _prefs;
 
@@ -30,7 +32,21 @@ class SessionStore {
   Future<void> setBaseUrl(String value) =>
       _prefs.setString(_baseUrlKey, AppConfig.normalizeBaseUrl(value));
 
-  AuthSession? readSession() {
+  ThemeMode get themeMode {
+    switch (_prefs.getString(_themeKey)) {
+      case 'light':
+        return ThemeMode.light;
+      case 'dark':
+        return ThemeMode.dark;
+      default:
+        return ThemeMode.system;
+    }
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) =>
+      _prefs.setString(_themeKey, mode.name);
+
+  MobileSession? readSession() {
     final raw = _prefs.getString(_sessionKey);
     if (raw == null || raw.isEmpty) {
       return null;
@@ -39,7 +55,7 @@ class SessionStore {
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
         final map = decoded.map((key, value) => MapEntry(key.toString(), value));
-        final session = AuthSession.fromJson(map);
+        final session = MobileSession.fromJson(map);
         return session.token.isEmpty ? null : session;
       }
     } catch (_) {
@@ -48,8 +64,13 @@ class SessionStore {
     return null;
   }
 
-  Future<void> saveSession(AuthSession session) =>
+  Future<void> saveSession(MobileSession session) =>
       _prefs.setString(_sessionKey, jsonEncode(session.toJson()));
 
   Future<void> clearSession() => _prefs.remove(_sessionKey);
+
+  Future<String?> readTimetableCache() async => _prefs.getString('timetable_cache');
+
+  Future<void> saveTimetableCache(String value) =>
+      _prefs.setString('timetable_cache', value);
 }

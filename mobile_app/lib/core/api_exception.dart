@@ -1,5 +1,4 @@
-/// Erreur API normalisée à partir de l'enveloppe DRF
-/// `{"error": {"code", "message", "details", "request_id"}}`.
+/// Erreur d'API normalisée, affichable telle quelle à l'utilisateur.
 class ApiException implements Exception {
   const ApiException(
     this.message, {
@@ -12,10 +11,6 @@ class ApiException implements Exception {
   final int? statusCode;
   final String? code;
   final Object? details;
-
-  bool get isUnauthorized => statusCode == 401;
-  bool get isForbidden => statusCode == 403;
-  bool get isNotFound => statusCode == 404;
 
   @override
   String toString() => message;

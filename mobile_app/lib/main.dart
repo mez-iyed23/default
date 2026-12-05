@@ -3,13 +3,20 @@ import 'package:flutter/material.dart';
 import 'app_state.dart';
 import 'core/app_scope.dart';
 import 'core/session_store.dart';
-import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'screens/professor/professor_shell.dart';
+import 'screens/student/student_shell.dart';
+import 'services/local_notifications.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await SessionStore.load();
+  try {
+    await LocalNotifications.init();
+  } catch (_) {
+    // Notifications système indisponibles (autorisation refusée, etc.).
+  }
   runApp(R2MobileApp(state: AppState(store)));
 }
 
@@ -29,6 +36,16 @@ class _R2MobileAppState extends State<R2MobileApp> {
     super.dispose();
   }
 
+  Widget _home(AppState state) {
+    if (!state.isSignedIn) {
+      return LoginScreen(initialBaseUrl: state.store.baseUrl);
+    }
+    if (state.isProfessor) {
+      return const ProfessorShell();
+    }
+    return const StudentShell();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -37,14 +54,14 @@ class _R2MobileAppState extends State<R2MobileApp> {
         return MaterialApp(
           title: 'R2 Pédagogie',
           debugShowCheckedModeBanner: false,
-          theme: buildAppTheme(),
+          theme: buildAppTheme(Brightness.light),
+          darkTheme: buildAppTheme(Brightness.dark),
+          themeMode: widget.state.themeMode,
           builder: (context, child) => AppScope(
             state: widget.state,
             child: child ?? const SizedBox.shrink(),
           ),
-          home: widget.state.isSignedIn
-              ? const HomeShell()
-              : LoginScreen(initialBaseUrl: widget.state.store.baseUrl),
+          home: _home(widget.state),
         );
       },
     );

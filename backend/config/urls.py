@@ -19,6 +19,8 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/v1/health/", HealthCheckView.as_view(), name="health"),
     path("api/v1/auth/", include("authentication.urls")),
+    # API dédiée à l'application mobile Flutter (profil, EDT filtré, ressources).
+    path("api/v1/mobile/", include("mobile_api.urls")),
     path("api/v1/", include("authorization.urls")),
     path("api/v1/", include("academic_structure.urls")),
     path("api/v1/", include("audit.urls")),

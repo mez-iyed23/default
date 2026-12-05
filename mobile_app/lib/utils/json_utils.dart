@@ -38,6 +38,13 @@ int asInt(dynamic value, [int fallback = 0]) {
   return int.tryParse(value?.toString() ?? '') ?? fallback;
 }
 
+double asDouble(dynamic value, [double fallback = 0]) {
+  if (value is num) {
+    return value.toDouble();
+  }
+  return double.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
 bool asBool(dynamic value, [bool fallback = false]) {
   if (value is bool) {
     return value;

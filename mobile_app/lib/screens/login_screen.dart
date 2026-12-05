@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/api_exception.dart';
 import '../core/app_config.dart';
 import '../core/app_scope.dart';
-import '../services/auth_service.dart';
+import '../theme.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.initialBaseUrl});
@@ -20,9 +20,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _password = TextEditingController();
   late final TextEditingController _server;
 
+  String _portal = 'student';
   bool _obscure = true;
   bool _submitting = false;
-  bool _showServer = false;
   String? _error;
 
   @override
@@ -49,15 +49,15 @@ class _LoginScreenState extends State<LoginScreen> {
       _submitting = true;
       _error = null;
     });
-
     try {
       final url = AppConfig.normalizeBaseUrl(_server.text);
       if (url != state.api.baseUrl) {
         await state.updateBaseUrl(url);
       }
-      final session = await AuthService(state.api).login(
+      final session = await state.auth.login(
         matricule: _matricule.text,
         password: _password.text,
+        portal: _portal,
       );
       await state.completeSignIn(session);
     } on ApiException catch (error) {
@@ -66,13 +66,60 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Connexion impossible : $error');
+        setState(() => _error = 'تعذر تسجيل الدخول: $error');
       }
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
       }
     }
+  }
+
+  Widget _portalPill({
+    required String value,
+    required String label,
+    required IconData icon,
+  }) {
+    final selected = _portal == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: _submitting
+            ? null
+            : () {
+                setState(() {
+                  _portal = value;
+                  _error = null;
+                });
+              },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? kEmerald : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                icon,
+                size: 18,
+                color: selected ? Colors.white : kEmerald,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : kEmerald,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -82,72 +129,95 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(22),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 460),
               child: Form(
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                  children: <Widget>[
                     Center(
                       child: Container(
-                        width: 72,
-                        height: 72,
+                        width: 74,
+                        height: 74,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
+                          gradient: kStudentCardGradient,
+                          borderRadius: BorderRadius.circular(22),
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.school_outlined,
                           size: 40,
-                          color: theme.colorScheme.onPrimaryContainer,
+                          color: Colors.white,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 18),
                     Text(
-                      'R2 Pédagogie',
+                      'فضاءات تسجيل الدخول',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: theme.textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
-                      'Emploi du temps, présences QR et notifications',
+                      'اختر الفضاء ثم أدخل بيانات حسابك',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 22),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: surfaceCard(context),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          _portalPill(
+                            value: 'student',
+                            label: 'فضاء الطالب',
+                            icon: Icons.person_outline,
+                          ),
+                          _portalPill(
+                            value: 'professor',
+                            label: 'فضاء الأستاذ',
+                            icon: Icons.co_present_outlined,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
                     TextFormField(
                       controller: _matricule,
                       textInputAction: TextInputAction.next,
                       autocorrect: false,
-                      autofillHints: const <String>[AutofillHints.username],
                       decoration: const InputDecoration(
-                        labelText: 'Matricule',
+                        labelText: 'رقم التسجيل (Matricule)',
                         prefixIcon: Icon(Icons.badge_outlined),
                       ),
-                      validator: (value) => (value == null || value.trim().isEmpty)
-                          ? 'Saisissez votre matricule.'
-                          : null,
+                      validator: (value) =>
+                          (value == null || value.trim().isEmpty)
+                              ? 'أدخل رقم التسجيل.'
+                              : null,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     TextFormField(
                       controller: _password,
                       obscureText: _obscure,
                       textInputAction: TextInputAction.done,
-                      autofillHints: const <String>[AutofillHints.password],
                       onFieldSubmitted: (_) {
                         if (!_submitting) {
                           _submit();
                         }
                       },
                       decoration: InputDecoration(
-                        labelText: 'Mot de passe',
+                        labelText: 'كلمة المرور',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           onPressed: () =>
@@ -157,58 +227,42 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
                           ),
-                          tooltip: _obscure ? 'Afficher' : 'Masquer',
+                          tooltip: _obscure ? 'إظهار' : 'إخفاء',
                         ),
                       ),
                       validator: (value) => (value == null || value.isEmpty)
-                          ? 'Saisissez votre mot de passe.'
+                          ? 'أدخل كلمة المرور.'
                           : null,
                     ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () =>
-                            setState(() => _showServer = !_showServer),
-                        icon: Icon(
-                          _showServer ? Icons.expand_less : Icons.dns_outlined,
-                          size: 18,
-                        ),
-                        label: Text(
-                          _showServer ? 'Masquer le serveur' : 'Serveur',
-                        ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _server,
+                      keyboardType: TextInputType.url,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Server URL (IP:Port)',
+                        hintText: 'http://10.0.2.2:8000',
+                        prefixIcon: Icon(Icons.dns_outlined),
+                        helperText:
+                            'المحاكي: http://10.0.2.2:8000 — الهاتف: عنوان IP للحاسوب',
+                        helperMaxLines: 2,
                       ),
+                      validator: (value) =>
+                          AppConfig.isValidBaseUrl(value ?? '')
+                              ? null
+                              : 'عنوان غير صالح (مثال: http://192.168.1.20:8000).',
                     ),
-                    if (_showServer) ...[
-                      TextFormField(
-                        controller: _server,
-                        keyboardType: TextInputType.url,
-                        autocorrect: false,
-                        decoration: const InputDecoration(
-                          labelText: 'Adresse du serveur',
-                          hintText: 'http://192.168.1.20:8000',
-                          prefixIcon: Icon(Icons.link),
-                          helperText:
-                              'Émulateur : http://10.0.2.2:8000 — téléphone : IP LAN du PC.',
-                          helperMaxLines: 2,
-                        ),
-                        validator: (value) =>
-                            AppConfig.isValidBaseUrl(value ?? '')
-                                ? null
-                                : 'Adresse invalide (ex. http://192.168.1.20:8000).',
-                      ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (_error != null) ...[
+                    if (_error != null) ...<Widget>[
+                      const SizedBox(height: 12),
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.errorContainer,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+                          children: <Widget>[
                             Icon(
                               Icons.error_outline,
                               size: 20,
@@ -226,26 +280,29 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
                     ],
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     FilledButton(
                       onPressed: _submitting ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(52),
-                      ),
                       child: _submitting
                           ? const SizedBox(
                               width: 22,
                               height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
-                          : const Text('Se connecter'),
+                          : Text(
+                              _portal == 'student'
+                                  ? 'تسجيل الدخول — فضاء الطالب'
+                                  : 'تسجيل الدخول — فضاء الأستاذ',
+                            ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     Text(
-                      'Les absences et présences enregistrées apparaissent '
-                      'immédiatement dans l\'application web.',
+                      'يُتحقق من مطابقة دور الحساب للفضاء المختار '
+                      '(A1 طالب / A2 أستاذ) عند الاتصال بالخادم.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

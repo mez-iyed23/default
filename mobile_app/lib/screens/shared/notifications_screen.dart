@@ -1,14 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import '../core/api_exception.dart';
-import '../core/app_scope.dart';
-import '../models/app_notification.dart';
-import '../utils/french_dates.dart';
-import '../widgets/empty_state.dart';
-import '../widgets/error_view.dart';
+import '../../core/app_scope.dart';
+import '../../models/app_notification.dart';
+import '../../models/professor_data.dart';
+import '../../services/local_notifications.dart';
+import '../../theme.dart';
+import '../../utils/dates.dart';
+import '../../widgets/common.dart';
 
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key});
+  const NotificationsScreen({super.key, this.professor = false});
+
+  final bool professor;
 
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
@@ -16,32 +21,53 @@ class NotificationsScreen extends StatefulWidget {
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
   List<AppNotification>? _items;
+  List<DeadlineAlert> _deadlines = const <DeadlineAlert>[];
   Object? _error;
   bool _loading = true;
   bool _markingAll = false;
+  int _tick = 0;
+  Timer? _timer;
+  final Set<int> _shownAlerts = <int>{};
+  final Set<int> _shownNotifications = <int>{};
 
   @override
   void initState() {
     super.initState();
     _load();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() => _tick++);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
-    if (mounted) {
-      setState(() {
-        _loading = _items == null;
-        _error = null;
-      });
-    }
+    final state = AppScope.read(context);
+    setState(() {
+      _loading = _items == null;
+      _error = null;
+    });
     try {
-      final items = await AppScope.read(context).notifications.list();
+      final feed = await state.notifications.list();
       if (!mounted) {
         return;
       }
       setState(() {
-        _items = items;
+        _items = feed.items;
         _loading = false;
       });
+      await state.refreshUnread();
+      for (final item in feed.items) {
+        if (!item.isRead && _shownNotifications.add(item.id)) {
+          await LocalNotifications.show(item);
+        }
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -50,6 +76,26 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _error = error;
         _loading = false;
       });
+    }
+    if (!widget.professor) {
+      return;
+    }
+    try {
+      final alerts = await state.professor.deadlines();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _deadlines = alerts;
+        _tick = 0;
+      });
+      for (final alert in alerts) {
+        if (_shownAlerts.add(alert.sessionId)) {
+          await LocalNotifications.showDeadline(alert);
+        }
+      }
+    } catch (_) {
+      // Le bandeau reste vide si le serveur est indisponible.
     }
   }
 
@@ -74,12 +120,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         }
       });
       await state.refreshUnread();
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
+        SnackBar(content: Text(describeError(error))),
       );
     }
   }
@@ -102,18 +148,72 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         }
       });
       await state.refreshUnread();
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
+        SnackBar(content: Text(describeError(error))),
       );
     } finally {
       if (mounted) {
         setState(() => _markingAll = false);
       }
     }
+  }
+
+  Widget _deadlineBanner(DeadlineAlert alert) {
+    final remaining = alert.isOverdue
+        ? 0
+        : (alert.graceRemainingSeconds - _tick).clamp(0, 3600).toInt();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: kDanger,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.timer_outlined, color: Colors.white, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  alert.isOverdue
+                      ? 'فائت: ${alert.moduleLabel}'
+                      : 'تنبيه عاجل: ${alert.moduleLabel} — ${alert.groupLabel}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Text(
+                countdown(remaining),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            alert.message,
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.92),
+              fontSize: 11.5,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -128,53 +228,58 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           if (_loading) {
             return const Center(child: CircularProgressIndicator());
           }
-          if (_error != null) {
-            return ErrorView(message: describeError(_error), onRetry: _load);
-          }
-          if (items == null || items.isEmpty) {
+          if (_error != null && items == null) {
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              children: const <Widget>[
-                SizedBox(height: 72),
-                EmptyState(
-                  icon: Icons.notifications_none,
-                  title: 'Aucune notification',
-                  message: 'Les alertes de vos séances et absences arriveront ici.',
-                ),
+              children: <Widget>[
+                const SizedBox(height: 40),
+                ErrorView(message: describeError(_error), onRetry: _load),
               ],
             );
           }
+          final rows = items ?? const <AppNotification>[];
           return ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: items.length + 1,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+            itemCount: rows.length + 1 + _deadlines.length,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
-              if (index == 0) {
+              if (index < _deadlines.length) {
+                return _deadlineBanner(_deadlines[index]);
+              }
+              if (index == _deadlines.length) {
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 4),
                   child: Row(
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          unread == 0
-                              ? 'Tout est lu'
-                              : '$unread non lue(s)',
-                          style: Theme.of(context).textTheme.titleSmall,
+                          unread == 0 ? 'كل الإشعارات مقروءة' : '$unread غير مقروء',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
                       if (unread > 0)
                         TextButton(
                           onPressed: _markingAll ? null : _markAll,
                           child: Text(
-                            _markingAll ? 'En cours…' : 'Tout marquer lu',
+                            _markingAll ? 'جارٍ…' : 'تحديد الكل كمقروء',
                           ),
                         ),
                     ],
                   ),
                 );
               }
-              final item = items[index - 1];
+              if (rows.isEmpty) {
+                return const EmptyState(
+                  icon: Icons.notifications_none,
+                  title: 'لا توجد إشعارات',
+                  message: 'ستصل هنا تنبيهات الجدول والغياب وإعلانات الفوج.',
+                );
+              }
+              final item = rows[index - _deadlines.length - 1];
               return _NotificationCard(
                 notification: item,
                 onTap: () => _markRead(item),
@@ -194,12 +299,13 @@ class _NotificationCard extends StatelessWidget {
   final VoidCallback onTap;
 
   Color _levelColor(ColorScheme scheme) {
-    switch (notification.level.toUpperCase()) {
-      case 'CRITICAL':
-      case 'DANGER':
+    switch (notification.level.toLowerCase()) {
+      case 'error':
         return scheme.error;
-      case 'WARNING':
-        return scheme.tertiary;
+      case 'warning':
+        return kAmber;
+      case 'success':
+        return kEmerald;
       default:
         return scheme.primary;
     }
@@ -219,8 +325,8 @@ class _NotificationCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: unread
-              ? scheme.primaryContainer.withOpacity(0.35)
-              : scheme.surfaceContainerHighest.withOpacity(0.35),
+              ? kEmerald.withOpacity(0.08)
+              : surfaceCard(context),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: unread ? color.withOpacity(0.4) : scheme.outlineVariant,
@@ -230,8 +336,8 @@ class _NotificationCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Container(
-              width: 8,
-              height: 8,
+              width: 9,
+              height: 9,
               margin: const EdgeInsets.only(top: 6),
               decoration: BoxDecoration(
                 color: unread ? color : Colors.transparent,
@@ -246,10 +352,10 @@ class _NotificationCard extends StatelessWidget {
                   Text(
                     notification.title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: unread ? FontWeight.w800 : FontWeight.w500,
                     ),
                   ),
-                  if (notification.message.isNotEmpty) ...[
+                  if (notification.message.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 4),
                     Text(
                       notification.message,
@@ -264,7 +370,7 @@ class _NotificationCard extends StatelessWidget {
                       if (notification.category.isNotEmpty)
                         notification.category,
                       if (notification.createdAt != null)
-                        dateTimeLabel(notification.createdAt),
+                        shortDateTime(notification.createdAt),
                     ].join(' • '),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,

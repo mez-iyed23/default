@@ -1,14 +1,19 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
 import 'core/app_config.dart';
 import 'core/session_store.dart';
-import 'models/auth_session.dart';
+import 'models/mobile_session.dart';
+import 'services/auth_service.dart';
 import 'services/notification_service.dart';
+import 'services/professor_service.dart';
+import 'services/student_service.dart';
 
-/// État applicatif : session, client HTTP et compteur de notifications.
+/// État applicatif : session double rôle, client Dio, thème et non-lus.
 class AppState extends ChangeNotifier {
-  AppState(this.store) : _api = ApiClient(baseUrl: store.baseUrl) {
+  AppState(this.store)
+      : _api = ApiClient(baseUrl: store.baseUrl),
+        _themeMode = store.themeMode {
     _session = store.readSession();
     _api.token = _session?.token;
   }
@@ -16,35 +21,33 @@ class AppState extends ChangeNotifier {
   final SessionStore store;
   final ApiClient _api;
 
-  AuthSession? _session;
+  MobileSession? _session;
   int _unread = 0;
+  ThemeMode _themeMode;
 
   ApiClient get api => _api;
-  AuthSession? get session => _session;
+  MobileSession? get session => _session;
   bool get isSignedIn => _session != null;
 
   int get unread => _unread;
+  ThemeMode get themeMode => _themeMode;
 
   List<String> get roles => _session?.roles ?? const <String>[];
 
   bool hasRole(String code) => roles.contains(code);
 
-  /// A1 — étudient.
-  bool get isStudent => hasRole('A1');
+  bool get isStudent => _session?.isStudent ?? false;
+  bool get isProfessor => _session?.isProfessor ?? false;
 
-  /// A2 — enseignant.
-  bool get isTeacher => hasRole('A2');
+  String get displayName => _session?.fullName ?? '';
 
-  /// N1 (département), N2 (faculté), N3 (rectorat).
-  bool get isAdmin => hasRole('N1') || hasRole('N2') || hasRole('N3');
-
-  bool get canManageSheets => isTeacher || isAdmin;
-
-  String get displayName => _session?.user.displayName ?? '';
-
+  StudentService get student => StudentService(_api);
+  ProfessorService get professor => ProfessorService(_api);
   NotificationService get notifications => NotificationService(_api);
 
-  Future<void> completeSignIn(AuthSession session) async {
+  AuthService get auth => AuthService(_api);
+
+  Future<void> completeSignIn(MobileSession session) async {
     _session = session;
     _api.token = session.token;
     await store.saveSession(session);
@@ -83,6 +86,17 @@ class AppState extends ChangeNotifier {
     final normalized = AppConfig.normalizeBaseUrl(value);
     await store.setBaseUrl(normalized);
     _api.baseUrl = normalized;
+    notifyListeners();
+  }
+
+  Future<void> toggleTheme() async {
+    final next = _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    await setThemeMode(next);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    await store.setThemeMode(mode);
     notifyListeners();
   }
 }

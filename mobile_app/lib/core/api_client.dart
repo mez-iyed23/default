@@ -1,140 +1,140 @@
-import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-
-import 'package:http/http.dart' as http;
+import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
 import 'app_config.dart';
 
-/// Client HTTP minimal pour l'API DRF du backend R2 Pédagogie.
+/// Client HTTP Dio du backend R2 Pédagogie.
 ///
-/// Authentification par jeton : en-tête `Authorization: Token <clé>`
-/// (voir `POST /api/v1/auth/login/`).
+/// Authentification par jeton DRF : en-tête `Authorization: Token <clé>`
+/// (voir `POST /api/v1/mobile/auth/login/`).
 class ApiClient {
-  ApiClient({required String baseUrl, this.token})
-      : baseUrl = AppConfig.normalizeBaseUrl(baseUrl);
-
-  static const Duration _timeout = Duration(seconds: 20);
-
-  String baseUrl;
-  String? token;
-
-  bool get hasToken => token != null && token!.isNotEmpty;
-
-  Map<String, String> get _headers => <String, String>{
-        'Accept': 'application/json',
-        if (hasToken) 'Authorization': 'Token $token',
-      };
-
-  Future<dynamic> get(
-    String path, {
-    Map<String, String>? query,
-    Duration timeout = _timeout,
-  }) {
-    final uri = _uri(path, query);
-    return _run(() => http.get(uri, headers: _headers).timeout(timeout));
-  }
-
-  Future<dynamic> post(
-    String path, {
-    Object? body,
-    Map<String, String>? query,
-    Duration timeout = _timeout,
-  }) {
-    final uri = _uri(path, query);
-    return _run(
-      () => http
-          .post(
-            uri,
-            headers: <String, String>{
-              ..._headers,
-              'Content-Type': 'application/json',
-            },
-            body: body == null ? null : jsonEncode(body),
-          )
-          .timeout(timeout),
+  ApiClient({required String baseUrl, this.token}) {
+    _dio = Dio(
+      BaseOptions(
+        baseUrl: AppConfig.normalizeBaseUrl(baseUrl),
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 25),
+        responseType: ResponseType.json,
+        headers: <String, dynamic>{'Accept': 'application/json'},
+        // Les erreurs 4xx sont traitées par `_toException` (enveloppe P1).
+        validateStatus: (status) => status != null && status < 500,
+      ),
     );
   }
 
-  Uri _uri(String path, Map<String, String>? query) {
-    final uri = Uri.parse('$baseUrl$path');
-    if (query == null || query.isEmpty) {
-      return uri;
-    }
-    return uri.replace(queryParameters: query);
+  late final Dio _dio;
+  String? token;
+
+  String get baseUrl => _dio.options.baseUrl;
+
+  set baseUrl(String value) {
+    _dio.options.baseUrl = AppConfig.normalizeBaseUrl(value);
   }
 
-  Future<dynamic> _run(Future<http.Response> Function() send) async {
-    http.Response response;
+  bool get hasToken => token != null && token!.isNotEmpty;
+
+  Map<String, dynamic> get _requestHeaders => <String, dynamic>{
+        if (hasToken) 'Authorization': 'Token $token',
+      };
+
+  Future<dynamic> get(String path, {Map<String, String>? query}) {
+    return _send(
+      () => _dio.get<dynamic>(
+        path,
+        queryParameters: query,
+        options: Options(headers: _requestHeaders),
+      ),
+    );
+  }
+
+  Future<dynamic> post(String path, {Object? body}) {
+    return _send(
+      () => _dio.post<dynamic>(
+        path,
+        data: body,
+        options: Options(
+          headers: <String, dynamic>{
+            ..._requestHeaders,
+            'Content-Type': 'application/json',
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<dynamic> _send(Future<Response<dynamic>> Function() send) async {
+    Response<dynamic> response;
     try {
       response = await send();
-    } on TimeoutException {
-      throw const ApiException(
-        'Le serveur ne répond pas. Vérifiez son adresse dans les réglages.',
-      );
-    } on SocketException {
-      throw const ApiException(
-        'Serveur injoignable. Vérifiez l\'adresse du serveur et le réseau Wi-Fi.',
-      );
-    } on http.ClientException {
-      throw const ApiException('Connexion au serveur impossible.');
-    } on HandshakeException {
-      throw const ApiException(
-        'Connexion sécurisée refusée par le serveur (certificat invalide).',
-      );
+    } on DioException catch (error) {
+      throw _mapDio(error);
     }
 
-    final status = response.statusCode;
-    if (status == 204) {
-      return null;
-    }
-
-    dynamic decoded;
-    if (response.bodyBytes.isNotEmpty) {
-      try {
-        decoded = jsonDecode(utf8.decode(response.bodyBytes));
-      } catch (_) {
-        decoded = utf8.decode(response.bodyBytes, allowMalformed: true);
-      }
-    }
-
+    final status = response.statusCode ?? 0;
     if (status >= 200 && status < 300) {
-      return decoded;
+      return response.data;
     }
-    throw _toException(decoded, status);
+    throw _toException(response.data, status);
+  }
+
+  ApiException _mapDio(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return const ApiException(
+          'الخادم لا يستجيب. تحقق من عنوان الخادم في الإعدادات.',
+        );
+      case DioExceptionType.connectionError:
+        return const ApiException(
+          'تعذر الاتصال بالخادم. تحقق من عنوان الخادم وشبكة Wi-Fi.',
+        );
+      case DioExceptionType.badCertificate:
+        return const ApiException('رفض الخادم الاتصال الآمن (شهادة غير صالحة).');
+      case DioExceptionType.cancel:
+        return const ApiException('تم إلغاء الطلب.');
+      case DioExceptionType.badResponse:
+        final response = error.response;
+        if (response != null) {
+          return _toException(response.data, response.statusCode ?? 0);
+        }
+        return const ApiException('استجابة غير صالحة من الخادم.');
+      case DioExceptionType.unknown:
+        return ApiException('تعذر الاتصال بالخادم: ${error.message ?? ''}');
+    }
   }
 
   ApiException _toException(dynamic decoded, int status) {
-    final map = decoded is Map ? decoded : const <dynamic, dynamic>{};
-    final envelope = map['error'];
-    if (envelope is Map) {
-      return ApiException(
-        (envelope['message'] ?? 'Erreur $status').toString(),
-        statusCode: status,
-        code: envelope['code']?.toString(),
-        details: envelope['details'],
-      );
-    }
-
-    final detail = map['detail'];
-    if (detail is String && detail.isNotEmpty) {
-      return ApiException(detail, statusCode: status);
-    }
-
-    final fieldErrors = <String>[];
-    map.forEach((key, value) {
-      if (key == 'error') {
-        return;
+    if (decoded is Map) {
+      final map = decoded.map((key, value) => MapEntry(key.toString(), value));
+      final envelope = map['error'];
+      if (envelope is Map) {
+        return ApiException(
+          (envelope['message'] ?? 'خطأ $status').toString(),
+          statusCode: status,
+          code: envelope['code']?.toString(),
+          details: envelope['details'],
+        );
       }
-      if (value is List && value.isNotEmpty) {
-        fieldErrors.add('$key : ${value.join(', ')}');
-      } else if (value is String && value.isNotEmpty) {
-        fieldErrors.add('$key : $value');
+      final detail = map['detail'];
+      if (detail is String && detail.isNotEmpty) {
+        return ApiException(detail, statusCode: status);
       }
-    });
-    if (fieldErrors.isNotEmpty) {
-      return ApiException(fieldErrors.join('\n'), statusCode: status);
+
+      final fieldErrors = <String>[];
+      map.forEach((key, value) {
+        if (key == 'error') {
+          return;
+        }
+        if (value is List && value.isNotEmpty) {
+          fieldErrors.add('$key : ${value.join(', ')}');
+        } else if (value is String && value.isNotEmpty) {
+          fieldErrors.add('$key : $value');
+        }
+      });
+      if (fieldErrors.isNotEmpty) {
+        return ApiException(fieldErrors.join('\n'), statusCode: status);
+      }
     }
 
     if (decoded is String && decoded.trim().isNotEmpty && decoded.length < 300) {
@@ -142,17 +142,14 @@ class ApiClient {
     }
 
     if (status == 401) {
-      return const ApiException(
-        'Session expirée. Reconnectez-vous.',
-        statusCode: 401,
-      );
+      return const ApiException('انتهت الجلسة. أعد تسجيل الدخول.', statusCode: 401);
     }
     if (status == 403) {
-      return const ApiException(
-        'Votre rôle ne permet pas cette action.',
-        statusCode: 403,
-      );
+      return const ApiException('دورك لا يسمح بهذا الإجراء.', statusCode: 403);
     }
-    return ApiException('Erreur $status', statusCode: status);
+    if (status == 409) {
+      return const ApiException('العملية تتعارض مع الحالة الحالية.', statusCode: 409);
+    }
+    return ApiException('خطأ $status', statusCode: status);
   }
 }

@@ -91,6 +91,7 @@ INSTALLED_APPS = [
     # ``manage.py import_legacy_timetable`` pour reprendre ses donnees).
     "schedule",
     "attendance",  # M2 — presences
+    "mobile_api",  # API dédiée à l'application mobile Flutter
 ]
 
 MIDDLEWARE = [
@@ -134,10 +135,12 @@ DB_ENGINE = get_choice("DB_ENGINE", ["postgresql", "sqlite"], "postgresql")
 
 if DB_ENGINE == "sqlite":
     # Repli de développement / tests hors PostgreSQL. Ne pas utiliser en prod.
+    # ``DB_NAME`` désigne la base PostgreSQL : pour SQLite on utilise le fichier
+    # du dépôt (``backend/db.sqlite3``), surchargeable par ``DB_SQLITE_PATH``.
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": get("DB_NAME", str(BASE_DIR / "db.sqlite3")),
+            "NAME": get("DB_SQLITE_PATH", "") or str(BASE_DIR / "db.sqlite3"),
             "ATOMIC_REQUESTS": True,
         }
     }
