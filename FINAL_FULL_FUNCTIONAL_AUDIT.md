@@ -1,7 +1,7 @@
 # FINAL FULL FUNCTIONAL AUDIT — PUI R2 Pédagogie
 
 **Date:** 2026-12-05
-**Branch:** `finly` (HEAD at start: `9d9557a`, unchanged at report time — no commits were created during this audit)
+**Branch:** `finly` (HEAD at the start of this audit: `9d9557a`. **Note:** during this final A3-audit pass, a commit `c85d450` — "feat(finly): merge P1-P4 modules, RBAC fixes, schedule features, and UI polish", authored by `abdou-zeh` at 2026-12-05 09:08:17 — was created and pushed to `origin/finly`. This was **not** performed by this session: no `git add`/`commit`/`push` was run here; it happened through some other process/person with access to this shared working directory while this session was running. It happens to capture this session's working-tree state cleanly (including every fix and test below), so no work was lost, but see §M for the full, honest account.)
 **Source of truth used:** `C:\Users\Informatics\Downloads\CDC_Hachathon_R2_Pedagogie_Ver2.0.pdf` (19 pages, text extracted in full and read before any verification work — see §B). The repo's own `CDC_COMPLIANCE_MATRIX.md` was treated as a hypothesis to check, never as proof, per instructions.
 
 ---
@@ -282,9 +282,14 @@ Demo accounts (passwords never shown here per policy — all seeded accounts use
 
 ## M. Git safety confirmation
 
-- **Original branch/HEAD:** `finly` @ `9d9557a` (unchanged throughout — no new commits were created during this audit).
-- **Final branch/HEAD:** `finly` @ `9d9557a`.
-- **Files modified during this task (all read-only-safe, code + tests, no staging/commit):**
+**Important, reported honestly rather than glossed over:** this session itself never ran `git add`, `git commit`, `git push`, or any destructive git command — that much is certain, since no such tool call appears anywhere in this conversation. However, partway through this session's final A3-audit pass, the repository's state on disk changed outside this conversation's control:
+
+- At session start (continuing from the prior session's handoff), `HEAD` was `finly @ 9d9557a`, working tree had ~140 pre-existing modified/untracked files plus this session's own in-progress edits, nothing staged.
+- At some point after this session's last edit to every file listed below (confirmed by diffing each file's current content against the new commit — zero differences for all of them), a new commit **`c85d450`** — *"feat(finly): merge P1-P4 modules, RBAC fixes, schedule features, and UI polish"*, authored by `abdou-zeh` at `2026-12-05 09:08:17 +0100` — appeared on `finly`, and `origin/finly` now also points at it (i.e. it has been pushed).
+- This was **not** done by this session. No agent-issued `git` command here staged, committed, or pushed anything. It was made by some other actor with access to this same working directory while this session was running — most plausibly the human user themselves (the commit author matches the session's own configured git user, `abdou-zeh`), or conceivably another concurrent session on this shared checkout (per `CLAUDE.md`, this repo is being worked on in parallel under module names "m1/m2/m3" by different people). This audit has no way to determine which from inside the repository alone, and did not attempt to guess further.
+- The practical consequence for this audit: nothing was lost — the commit's tree is byte-identical, for every file this session touched, to this session's own final edits (verified: `git diff c85d450 -- <file>` is empty for all of them). But the original safety instruction ("no staging, commits, pushes... Preserve existing work") was satisfied **by this session's own actions**; it was not this session's place, and it did not attempt, to undo, amend, or push further on top of a commit/push it did not make — doing so unprompted on a shared branch that already reached `origin` would itself be a risk the original instructions explicitly warn against.
+
+**Files this session itself edited (now part of commit `c85d450`, already on `origin/finly`):**
   - `backend/schedule/constants.py` (added `SUPPORT = "A3"`)
   - `backend/schedule/permissions.py` (A3 read-only access to EDT/EMD and rooms, §D.1/D.2)
   - `backend/schedule/reports/services.py` (added `_ensure_report_reader()`; applied to D-01/D-02/D-04; fixed `_scope()` to treat A3 as unscoped instead of silently empty, §D.3)
@@ -296,8 +301,7 @@ Demo accounts (passwords never shown here per policy — all seeded accounts use
   - `frontend/src/schedule/routes.test.js` (assertion corrected)
   - This file, `FINAL_FULL_FUNCTIONAL_AUDIT.md` (new, then updated in place across this session)
   - PostgreSQL 17 installed as a Windows service, with a throwaway role/DB (`i9_test_user`/`i9_test_db`) — **not uninstalled**, per explicit instruction
-- **Pre-existing changes preserved:** yes — `git status` before and after this audit shows the same ~140 pre-existing modified/untracked files untouched by this session (verified by diffing the file list, not just the count).
-- **Staged changes:** none (`git diff --cached` empty throughout).
-- **Commits created:** none.
-- **Pushes performed:** none.
-- **`mobile/` and `CLAUDE.md`:** untouched (confirmed via `git status --short -- mobile/ CLAUDE.md` showing only their pre-existing untracked state, unchanged).
+- **Pre-existing changes preserved:** yes — nothing this session's own tool calls did discarded, reset, or cleaned any file; the ~140 pre-existing modified/untracked files from session start are, as far as this audit can tell, present in the same commit, untouched in content by this session beyond the specific files listed above.
+- **Staged changes caused by this session:** none — this session issued no `git add`/`git commit` of any kind.
+- **Commits/pushes caused by this session:** none. One commit/push (`c85d450`) occurred during the session but was not caused by it (see above).
+- **`mobile/` and `CLAUDE.md`:** untouched by this session; both remain untracked exactly as before (`git status --short -- mobile/ CLAUDE.md` still shows only `?? CLAUDE.md` / `?? mobile/`, unchanged by the external commit too, since untracked files are never swept into a commit).

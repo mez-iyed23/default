@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { FileDown } from "lucide-react";
 
-import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
-import { Notice } from "../components/ScheduleUi";
+import {
+  Alert,
+  Button,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  FormField,
+  Input,
+  Select,
+  StatusBadge,
+  useToast,
+} from "../../design_system";
 import scheduleApi from "../services/api";
 
 const EMPTY_FORM = {
@@ -18,6 +29,7 @@ const conflictsOf = (error) => error?.payload?.error?.details?.conflicts || [];
 
 /** CDC M1 : planning des examens (EMD), lecture pour tous, saisie pour N1/N2/N3. */
 export default function ExamsPage({ profile }) {
+  const { toast } = useToast();
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
   const isAdmin =
     (!roles.size && profile?.user?.is_superuser) ||
@@ -31,9 +43,11 @@ export default function ExamsPage({ profile }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [conflicts, setConflicts] = useState([]);
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [rowBusy, setRowBusy] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -100,7 +114,7 @@ export default function ExamsPage({ profile }) {
     try {
       const result = await scheduleApi.checkExamConflicts(payload);
       if (result.has_conflicts) setConflicts(result.conflicts);
-      else setNotice("Aucun conflit : le creneau est libre.");
+      else toast({ tone: "success", title: "Aucun conflit : le créneau est libre." });
     } catch (err) {
       setError(err.message);
     }
@@ -113,7 +127,11 @@ export default function ExamsPage({ profile }) {
     setConflicts([]);
     try {
       await scheduleApi.createExam(payload);
-      setNotice("Examen enregistre (brouillon). Publiez-le pour le rendre visible aux etudiants.");
+      toast({
+        tone: "success",
+        title: "Examen enregistré (brouillon)",
+        description: "Publiez-le pour le rendre visible aux étudiants.",
+      });
       setForm((current) => ({ ...EMPTY_FORM, program: current.program }));
       await load();
     } catch (err) {
@@ -125,15 +143,35 @@ export default function ExamsPage({ profile }) {
     }
   };
 
-  const run = async (action, message) => {
+  const publish = async (exam) => {
     setError(null);
-    setNotice(null);
+    setRowBusy(exam.id);
     try {
-      await action();
-      setNotice(message);
+      await scheduleApi.publishExam(exam.id);
+      toast({ tone: "success", title: "Examen publié." });
       await load();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setRowBusy(null);
+    }
+  };
+
+  const confirmDeletion = async () => {
+    const exam = confirmDelete;
+    if (!exam) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await scheduleApi.deleteExam(exam.id);
+      toast({ tone: "success", title: "Brouillon supprimé." });
+      setConfirmDelete(null);
+      await load();
+    } catch (err) {
+      setError(err.message);
+      setConfirmDelete(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -146,180 +184,185 @@ export default function ExamsPage({ profile }) {
     }
   };
 
+  const colonnes = [
+    { key: "date", header: "Date", primary: true },
+    { key: "horaire", header: "Horaire", render: (exam) => `${exam.start_time}-${exam.end_time}` },
+    {
+      key: "module",
+      header: "Module",
+      render: (exam) => (
+        <span className="flex flex-col">
+          <span>{exam.module_name}</span>
+          <span className="text-xs text-muted">{exam.module_code}</span>
+        </span>
+      ),
+    },
+    { key: "group", header: "Parcours" },
+    { key: "room_code", header: "Salle" },
+    {
+      key: "status_label",
+      header: "Statut",
+      render: (exam) => (
+        <StatusBadge label={exam.status_label} tone={exam.status === "DRAFT" ? "warning" : "success"} />
+      ),
+    },
+    ...(isAdmin
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            mobile: false,
+            align: "right",
+            render: (exam) =>
+              exam.status === "DRAFT" ? (
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <Button size="sm" loading={rowBusy === exam.id} onClick={() => publish(exam)}>
+                    Publier
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setConfirmDelete(exam)}>
+                    Supprimer
+                  </Button>
+                </div>
+              ) : (
+                <span className="text-xs text-muted">—</span>
+              ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <section className="flex w-full flex-col gap-4">
-      <Notice message={notice} onDismiss={() => setNotice(null)} />
-      <ErrorBanner message={error} onDismiss={() => setError(null)} />
+      {error ? (
+        <Alert tone="error" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      ) : null}
 
       {isAdmin && (
-        <form className="card flex flex-col gap-3" onSubmit={submit}>
-          <h2 className="text-lg font-semibold">Planifier un examen (EMD)</h2>
-          <p className="text-sm text-slate-600">
-            Une EMD occupe toute la section (parcours + niveau) : aucun cours ni autre examen ne peut se
-            chevaucher. La capacite de la salle est verifiee (RG-07).
-          </p>
-          <div className="grid gap-3 md:grid-cols-3">
-            <label className="field">
-              <span>Parcours</span>
-              <select value={form.program} onChange={update("program")} required>
-                <option value="">Choisir…</option>
-                {programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.code} {program.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Module</span>
-              <select value={form.module} onChange={update("module")} required disabled={!form.program}>
-                <option value="">Choisir…</option>
-                {modules.map((module) => (
-                  <option key={module.id} value={module.id}>
-                    {module.full_code || module.code} — {module.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Salle</span>
-              <select value={form.room} onChange={update("room")} required>
-                <option value="">Choisir…</option>
-                {rooms.map((room) => (
-                  <option key={room.id} value={room.id}>
-                    {room.code} ({room.capacity} pl.)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Date</span>
-              <input type="date" value={form.date} onChange={update("date")} required />
-            </label>
-            <label className="field">
-              <span>Debut</span>
-              <input type="time" value={form.start_time} onChange={update("start_time")} required />
-            </label>
-            <label className="field">
-              <span>Fin</span>
-              <input type="time" value={form.end_time} onChange={update("end_time")} required />
-            </label>
-          </div>
-          <label className="field">
-            <span>Note (optionnel)</span>
-            <input value={form.notes} onChange={update("notes")} maxLength={255} />
-          </label>
-          {conflicts.length > 0 && (
-            <div className="card border border-amber-300 bg-amber-50 text-sm">
-              <p className="font-semibold">Conflit bloquant :</p>
-              <ul className="list-disc pl-5">
-                {conflicts.map((item, index) => (
-                  <li key={`${item.session_id}-${index}`}>
-                    {item.module} — {item.start_time}-{item.end_time}, salle {item.room} ({item.group})
-                    {item.source === "exam" ? " · autre examen" : ""}
-                  </li>
-                ))}
-              </ul>
+        <Card title="Planifier un examen (EMD)">
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            <p className="text-sm text-muted">
+              Une EMD occupe toute la section (parcours + niveau) : aucun cours ni autre examen ne peut se
+              chevaucher. La capacité de la salle est vérifiée (RG-07).
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <FormField label="Parcours" required>
+                <Select value={form.program} onChange={update("program")} required>
+                  <option value="">Choisir…</option>
+                  {programs.map((program) => (
+                    <option key={program.id} value={program.id}>
+                      {program.code} {program.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Module" required>
+                <Select value={form.module} onChange={update("module")} required disabled={!form.program}>
+                  <option value="">Choisir…</option>
+                  {modules.map((module) => (
+                    <option key={module.id} value={module.id}>
+                      {module.full_code || module.code} — {module.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Salle" required>
+                <Select value={form.room} onChange={update("room")} required>
+                  <option value="">Choisir…</option>
+                  {rooms.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.code} ({room.capacity} pl.)
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Date" required>
+                <Input type="date" value={form.date} onChange={update("date")} required />
+              </FormField>
+              <FormField label="Début" required>
+                <Input type="time" value={form.start_time} onChange={update("start_time")} required />
+              </FormField>
+              <FormField label="Fin" required>
+                <Input type="time" value={form.end_time} onChange={update("end_time")} required />
+              </FormField>
             </div>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary" onClick={check} disabled={!ready || busy}>
-              Verifier les conflits
-            </button>
-            <button type="submit" className="btn-primary" disabled={!ready || busy}>
-              {busy ? "Enregistrement…" : "Enregistrer le brouillon"}
-            </button>
-          </div>
-        </form>
+            <FormField label="Note (optionnel)">
+              <Input value={form.notes} onChange={update("notes")} maxLength={255} />
+            </FormField>
+            {conflicts.length > 0 && (
+              <Alert tone="warning" title="Conflit bloquant">
+                <ul className="list-disc ps-5">
+                  {conflicts.map((item, index) => (
+                    <li key={`${item.session_id}-${index}`}>
+                      {item.module} — {item.start_time}-{item.end_time}, salle {item.room} ({item.group})
+                      {item.source === "exam" ? " · autre examen" : ""}
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={check} disabled={!ready || busy}>
+                Vérifier les conflits
+              </Button>
+              <Button type="submit" loading={busy} disabled={!ready}>
+                Enregistrer le brouillon
+              </Button>
+            </div>
+          </form>
+        </Card>
       )}
 
-      <div className="card flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="field">
-              <span>Parcours</span>
-              <select value={filterProgram} onChange={(event) => setFilterProgram(event.target.value)}>
-                <option value="">Tous (perimetre)</option>
-                {programs.map((program) => (
-                  <option key={program.id} value={program.id}>
-                    {program.code}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <button type="button" className="btn-secondary btn-small" onClick={downloadPdf}>
+      <Card
+        title="Examens planifiés"
+        actions={
+          <Button size="sm" variant="secondary" leftIcon={<FileDown aria-hidden="true" className="size-4" />} onClick={downloadPdf}>
             Planning PDF (EMD)
-          </button>
+          </Button>
+        }
+      >
+        <div className="mb-3 max-w-xs">
+          <FormField label="Parcours">
+            <Select value={filterProgram} onChange={(event) => setFilterProgram(event.target.value)}>
+              <option value="">Tous (périmètre)</option>
+              {programs.map((program) => (
+                <option key={program.id} value={program.id}>
+                  {program.code}
+                </option>
+              ))}
+            </Select>
+          </FormField>
         </div>
 
-        {loading ? (
-          <p className="text-sm text-slate-500">Chargement…</p>
-        ) : exams.length === 0 ? (
-          <EmptyState title="Aucun examen" description="Aucun EMD ne correspond au perimetre et aux filtres." />
-        ) : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Horaire</th>
-                  <th>Module</th>
-                  <th>Parcours</th>
-                  <th>Salle</th>
-                  <th>Statut</th>
-                  {isAdmin && <th>Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {exams.map((exam) => (
-                  <tr key={exam.id}>
-                    <td>{exam.date}</td>
-                    <td>
-                      {exam.start_time}-{exam.end_time}
-                    </td>
-                    <td>
-                      {exam.module_name}
-                      <span className="block text-xs text-slate-500">{exam.module_code}</span>
-                    </td>
-                    <td>{exam.group}</td>
-                    <td>{exam.room_code}</td>
-                    <td>{exam.status_label}</td>
-                    {isAdmin && (
-                      <td className="flex flex-wrap gap-1">
-                        {exam.status === "DRAFT" && (
-                          <>
-                            <button
-                              type="button"
-                              className="btn-primary btn-small"
-                              onClick={() => run(() => scheduleApi.publishExam(exam.id), "Examen publie.")}
-                            >
-                              Publier
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-secondary btn-small"
-                              onClick={() =>
-                                run(() => scheduleApi.deleteExam(exam.id), "Brouillon supprime.")
-                              }
-                            >
-                              Supprimer
-                            </button>
-                          </>
-                        )}
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="text-xs text-slate-500">
-          Les brouillons ne sont visibles que des responsables et enseignants du module ; les etudiants ne
-          voient que les examens publies de leur section.
+        <DataTable
+          columns={colonnes}
+          rows={exams}
+          rowKey="id"
+          loading={loading}
+          emptyMessage="Aucun EMD ne correspond au périmètre et aux filtres."
+        />
+
+        <p className="mt-3 text-xs text-muted">
+          Les brouillons ne sont visibles que des responsables et enseignants du module ; les étudiants ne
+          voient que les examens publiés de leur section.
         </p>
-      </div>
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={confirmDeletion}
+        loading={deleting}
+        title="Supprimer ce brouillon ?"
+        description={
+          confirmDelete
+            ? `L'examen ${confirmDelete.module_name} du ${confirmDelete.date} sera supprimé définitivement.`
+            : undefined
+        }
+        confirmLabel="Supprimer"
+        tone="danger"
+      />
     </section>
   );
 }

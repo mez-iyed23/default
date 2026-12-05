@@ -1,7 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
+import { Wrench, X } from "lucide-react";
+
+import {
+  Alert,
+  Button,
+  Card,
+  ConfirmDialog,
+  DataTable,
+  EmptyState,
+  FormField,
+  Input,
+  Select,
+  StatusBadge,
+  useToast,
+} from "../../design_system";
 import scheduleApi from "../services/api";
-import { ConflictList, formatDate, Notice, todayIso } from "../components/ScheduleUi";
+import { ConflictList, formatDate, todayIso } from "../components/ScheduleUi";
 import { roomState } from "./roomState.js";
 
 const KINDS = [
@@ -11,12 +25,20 @@ const KINDS = [
   ["AUTRE", "Autre"],
 ];
 
+function toneDeEtat(room) {
+  if (!room.is_active) return "danger";
+  if (room.under_maintenance_today) return "warning";
+  if (room.maintenance_start) return "warning";
+  return "success";
+}
+
 /**
  * Salles : disponibilite sur un creneau (R13), etat (maintenance) et gestion
  * du parc (N2/N3). Une salle en maintenance ne peut pas etre reservee ; le
  * serveur refuse (409) une maintenance qui chevauche des seances a venir.
  */
 export default function RoomsPage({ profile }) {
+  const { toast } = useToast();
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
   const canManage = (!roles.size && profile?.user?.is_superuser) || roles.has("N2") || roles.has("N3");
   const [query, setQuery] = useState({ date: todayIso(), start_time: "08:00", end_time: "09:30", room: "", min_capacity: "", kind: "" });
@@ -25,16 +47,20 @@ export default function RoomsPage({ profile }) {
   const [faculties, setFaculties] = useState([]);
   const [roomForm, setRoomForm] = useState({ code: "", name: "", building: "", capacity: 30, kind: "SALLE", faculty: "" });
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [chargement, setChargement] = useState(true);
   const [maintenance, setMaintenance] = useState(null); // { room, start, end, reason }
   const [blocking, setBlocking] = useState([]);
+  const [confirmDeactivate, setConfirmDeactivate] = useState(null); // room en attente de confirmation
+  const [confirming, setConfirming] = useState(false);
 
   const loadRooms = useCallback(async () => {
     try {
       setRooms(await scheduleApi.rooms());
     } catch (err) {
       setError(err.message);
+    } finally {
+      setChargement(false);
     }
   }, []);
 
@@ -68,7 +94,7 @@ export default function RoomsPage({ profile }) {
         capacity: Number(roomForm.capacity),
         faculty: roomForm.faculty ? Number(roomForm.faculty) : null,
       });
-      setNotice(`Salle ${roomForm.code} creee.`);
+      toast({ tone: "success", title: `Salle ${roomForm.code} créée.` });
       setRoomForm({ code: "", name: "", building: "", capacity: 30, kind: "SALLE", faculty: "" });
       loadRooms();
     } catch (err) {
@@ -81,15 +107,34 @@ export default function RoomsPage({ profile }) {
     setBlocking(err.payload?.error?.details?.sessions || []);
   };
 
-  const toggleRoom = async (room) => {
+  const reactivateRoom = async (room) => {
     setError(null);
     setBlocking([]);
     try {
-      await scheduleApi.updateRoom(room.id, { is_active: !room.is_active });
-      setNotice(`Salle ${room.code} ${room.is_active ? "desactivee" : "reactivee"}.`);
+      await scheduleApi.updateRoom(room.id, { is_active: true });
+      toast({ tone: "success", title: `Salle ${room.code} réactivée.` });
       loadRooms();
     } catch (err) {
       failWith(err);
+    }
+  };
+
+  const confirmDeactivation = async () => {
+    const room = confirmDeactivate;
+    if (!room) return;
+    setConfirming(true);
+    setError(null);
+    setBlocking([]);
+    try {
+      await scheduleApi.updateRoom(room.id, { is_active: false });
+      toast({ tone: "success", title: `Salle ${room.code} désactivée.` });
+      setConfirmDeactivate(null);
+      loadRooms();
+    } catch (err) {
+      failWith(err);
+      setConfirmDeactivate(null);
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -104,7 +149,7 @@ export default function RoomsPage({ profile }) {
         maintenance_end: maintenance.end || null,
         maintenance_reason: maintenance.reason,
       });
-      setNotice(`Maintenance de la salle ${maintenance.room.code} enregistree.`);
+      toast({ tone: "success", title: `Maintenance de la salle ${maintenance.room.code} enregistrée.` });
       setMaintenance(null);
       loadRooms();
     } catch (err) {
@@ -119,244 +164,275 @@ export default function RoomsPage({ profile }) {
     setBlocking([]);
     try {
       await scheduleApi.updateRoom(room.id, { maintenance_start: null, maintenance_end: null, maintenance_reason: "" });
-      setNotice(`Salle ${room.code} remise en service.`);
+      toast({ tone: "success", title: `Salle ${room.code} remise en service.` });
       loadRooms();
     } catch (err) {
       failWith(err);
     }
   };
 
+  const colonnes = [
+    { key: "code", header: "Code", primary: true },
+    { key: "name", header: "Nom" },
+    { key: "building", header: "Bâtiment", render: (room) => room.building || "—" },
+    { key: "capacity", header: "Capacité", align: "right" },
+    { key: "kind_label", header: "Type" },
+    {
+      key: "state",
+      header: "État",
+      render: (room) => (
+        <span className="flex flex-col items-start gap-1">
+          <StatusBadge label={roomState(room)} tone={toneDeEtat(room)} />
+          {room.maintenance_reason ? (
+            <span className="text-[11px] text-muted">{room.maintenance_reason}</span>
+          ) : null}
+        </span>
+      ),
+    },
+    ...(canManage
+      ? [
+          {
+            key: "actions",
+            header: "",
+            mobile: false,
+            align: "right",
+            render: (room) => (
+              <div className="flex flex-wrap justify-end gap-1.5">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => (room.is_active ? setConfirmDeactivate(room) : reactivateRoom(room))}
+                >
+                  {room.is_active ? "Désactiver" : "Réactiver"}
+                </Button>
+                {room.maintenance_start ? (
+                  <Button size="sm" variant="secondary" onClick={() => endMaintenance(room)}>
+                    Fin de maintenance
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    leftIcon={<Wrench aria-hidden="true" className="size-3.5" />}
+                    onClick={() => setMaintenance({ room, start: todayIso(), end: "", reason: "" })}
+                  >
+                    Maintenance
+                  </Button>
+                )}
+              </div>
+            ),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <section className="flex w-full flex-col gap-4">
-      <Notice message={notice} onDismiss={() => setNotice(null)} />
-      <ErrorBanner message={error} onDismiss={() => setError(null)} />
+      {error ? (
+        <Alert tone="error" onDismiss={() => setError(null)}>
+          {error}
+        </Alert>
+      ) : null}
       {blocking.length ? (
-        <div role="alert" className="card text-sm">
-          <p className="font-medium">Seances a deplacer ou annuler d'abord :</p>
-          <ul className="mt-1 list-disc pl-5">
+        <Alert tone="warning" title="Séances à déplacer ou annuler d'abord">
+          <ul className="mt-1 list-disc ps-5">
             {blocking.map((item) => (
               <li key={item.id}>
-                {formatDate(item.date)} {item.start_time}-{item.end_time} (seance #{item.id})
+                {formatDate(item.date)} {item.start_time}-{item.end_time} (séance #{item.id})
               </li>
             ))}
           </ul>
-        </div>
+        </Alert>
       ) : null}
 
-      <form onSubmit={search} className="card grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <h2 className="text-lg font-semibold" style={{ gridColumn: "1 / -1" }}>
-          Disponibilite des salles
-        </h2>
-        <label className="field">
-          Date
-          <input type="date" value={query.date} onChange={update(setQuery)("date")} required />
-        </label>
-        <label className="field">
-          Debut
-          <input type="time" value={query.start_time} onChange={update(setQuery)("start_time")} required />
-        </label>
-        <label className="field">
-          Fin
-          <input type="time" value={query.end_time} onChange={update(setQuery)("end_time")} required />
-        </label>
-        <label className="field">
-          Salle
-          <select value={query.room} onChange={update(setQuery)("room")}>
-            <option value="">Toutes les salles actives</option>
-            {rooms.map((room) => (
-              <option key={room.id} value={room.id}>
-                {room.code}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Capacite minimale
-          <input type="number" min="1" value={query.min_capacity} onChange={update(setQuery)("min_capacity")} />
-        </label>
-        <label className="field">
-          Type
-          <select value={query.kind} onChange={update(setQuery)("kind")}>
-            <option value="">Tous</option>
-            {KINDS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="submit" className="btn-primary self-start" disabled={busy}>
-          {busy ? "Recherche..." : "Verifier"}
-        </button>
-      </form>
-
-      {result ? (
-        <div className="card flex flex-col gap-2">
-          <p className="text-sm">
-            {formatDate(result.date)} de {result.start_time} a {result.end_time} :{" "}
-            <strong>{result.available_count}</strong> salle(s) libre(s) sur {result.results.length}.
-          </p>
-          {result.results.length === 0 ? (
-            <EmptyState title="Aucune salle" description="Aucune salle ne correspond a ces criteres." />
-          ) : (
-            <ul className="divide-y rounded-lg border border-slate-200">
-              {result.results.map((item) => (
-                <li key={item.room.id} className="flex flex-col gap-2 px-3 py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium">
-                      {item.room.code} - {item.room.name} ({item.room.capacity} places)
-                    </span>
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                        item.available ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
-                      }`}
-                    >
-                      {item.available ? "Disponible" : item.reason || "Occupee"}
-                    </span>
-                  </div>
-                  <ConflictList conflicts={item.conflicts} title="Occupee par :" />
-                </li>
+      <Card title="Disponibilité des salles">
+        <form onSubmit={search} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <FormField label="Date" required>
+            <Input type="date" value={query.date} onChange={update(setQuery)("date")} required />
+          </FormField>
+          <FormField label="Début" required>
+            <Input type="time" value={query.start_time} onChange={update(setQuery)("start_time")} required />
+          </FormField>
+          <FormField label="Fin" required>
+            <Input type="time" value={query.end_time} onChange={update(setQuery)("end_time")} required />
+          </FormField>
+          <FormField label="Salle">
+            <Select value={query.room} onChange={update(setQuery)("room")}>
+              <option value="">Toutes les salles actives</option>
+              {rooms.map((room) => (
+                <option key={room.id} value={room.id}>
+                  {room.code}
+                </option>
               ))}
-            </ul>
-          )}
-        </div>
-      ) : null}
-
-      <div className="card flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Salles</h2>
-        {rooms.length === 0 ? (
-          <EmptyState title="Aucune salle" description={canManage ? "Ajoutez une premiere salle ci-dessous." : "Aucune salle enregistree."} />
-        ) : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Code</th>
-                  <th>Nom</th>
-                  <th>Batiment</th>
-                  <th>Capacite</th>
-                  <th>Type</th>
-                  <th>Etat</th>
-                  {canManage ? <th /> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {rooms.map((room) => (
-                  <tr key={room.id}>
-                    <td>{room.code}</td>
-                    <td>{room.name}</td>
-                    <td>{room.building}</td>
-                    <td>{room.capacity}</td>
-                    <td>{room.kind_label}</td>
-                    <td>
-                      {roomState(room)}
-                      {room.maintenance_reason ? (
-                        <span className="block text-xs text-slate-500">{room.maintenance_reason}</span>
-                      ) : null}
-                    </td>
-                    {canManage ? (
-                      <td>
-                        <div className="flex flex-wrap gap-1">
-                          <button type="button" className="btn-secondary btn-small" onClick={() => toggleRoom(room)}>
-                            {room.is_active ? "Desactiver" : "Reactiver"}
-                          </button>
-                          {room.maintenance_start ? (
-                            <button type="button" className="btn-secondary btn-small" onClick={() => endMaintenance(room)}>
-                              Fin de maintenance
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              className="btn-secondary btn-small"
-                              onClick={() => setMaintenance({ room, start: todayIso(), end: "", reason: "" })}
-                            >
-                              Maintenance
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            </Select>
+          </FormField>
+          <FormField label="Capacité minimale">
+            <Input type="number" min="1" value={query.min_capacity} onChange={update(setQuery)("min_capacity")} />
+          </FormField>
+          <FormField label="Type">
+            <Select value={query.kind} onChange={update(setQuery)("kind")}>
+              <option value="">Tous</option>
+              {KINDS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <div className="col-span-2 flex items-end sm:col-span-4">
+            <Button type="submit" loading={busy}>
+              Vérifier
+            </Button>
           </div>
-        )}
-        {canManage && maintenance ? (
-          <form onSubmit={saveMaintenance} className="grid grid-cols-2 gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 sm:grid-cols-4">
-            <p className="text-sm font-medium" style={{ gridColumn: "1 / -1" }}>
-              Mettre la salle {maintenance.room.code} en maintenance (aucune reservation possible sur la periode)
+        </form>
+
+        {result ? (
+          <div className="mt-4 flex flex-col gap-3 border-t border-hairline pt-4">
+            <p className="text-sm text-muted">
+              {formatDate(result.date)} de {result.start_time} à {result.end_time} :{" "}
+              <strong className="text-ink">{result.available_count}</strong> salle(s) libre(s) sur {result.results.length}.
             </p>
-            <label className="field">
-              Du
-              <input type="date" value={maintenance.start} required
-                onChange={(event) => setMaintenance((current) => ({ ...current, start: event.target.value }))} />
-            </label>
-            <label className="field">
-              Au (vide = jusqu'a nouvel ordre)
-              <input type="date" value={maintenance.end} min={maintenance.start}
-                onChange={(event) => setMaintenance((current) => ({ ...current, end: event.target.value }))} />
-            </label>
-            <label className="field">
-              Motif
-              <input value={maintenance.reason} maxLength={255}
-                onChange={(event) => setMaintenance((current) => ({ ...current, reason: event.target.value }))} />
-            </label>
-            <div className="flex flex-wrap items-end gap-2">
-              <button type="submit" className="btn-primary" disabled={busy}>
-                {busy ? "Enregistrement..." : "Enregistrer"}
+            {result.results.length === 0 ? (
+              <EmptyState title="Aucune salle" description="Aucune salle ne correspond à ces critères." />
+            ) : (
+              <ul className="divide-y divide-hairline rounded-card border border-hairline">
+                {result.results.map((item) => (
+                  <li key={item.room.id} className="flex flex-col gap-2 px-3 py-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-ink">
+                        {item.room.code} — {item.room.name} ({item.room.capacity} places)
+                      </span>
+                      <StatusBadge
+                        label={item.available ? "Disponible" : item.reason || "Occupée"}
+                        tone={item.available ? "success" : "danger"}
+                      />
+                    </div>
+                    <ConflictList conflicts={item.conflicts} title="Occupée par :" />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </Card>
+
+      <Card title="Salles">
+        <DataTable
+          columns={colonnes}
+          rows={rooms}
+          rowKey="id"
+          loading={chargement}
+          emptyMessage={canManage ? "Aucune salle enregistrée. Ajoutez-en une ci-dessous." : "Aucune salle enregistrée."}
+        />
+
+        {canManage && maintenance ? (
+          <form
+            onSubmit={saveMaintenance}
+            className="mt-4 flex flex-col gap-3 rounded-card border border-warning-100 bg-warning-50 p-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm font-medium text-ink">
+                Mettre la salle {maintenance.room.code} en maintenance (aucune réservation possible sur la période)
+              </p>
+              <button
+                type="button"
+                onClick={() => setMaintenance(null)}
+                aria-label="Fermer"
+                className="rounded-sm p-1 text-muted transition hover:bg-white hover:text-ink"
+              >
+                <X aria-hidden="true" className="size-4" />
               </button>
-              <button type="button" className="btn-secondary" onClick={() => setMaintenance(null)}>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <FormField label="Du" required>
+                <Input
+                  type="date"
+                  value={maintenance.start}
+                  required
+                  onChange={(event) => setMaintenance((current) => ({ ...current, start: event.target.value }))}
+                />
+              </FormField>
+              <FormField label="Au" hint="Vide = jusqu'à nouvel ordre">
+                <Input
+                  type="date"
+                  value={maintenance.end}
+                  min={maintenance.start}
+                  onChange={(event) => setMaintenance((current) => ({ ...current, end: event.target.value }))}
+                />
+              </FormField>
+              <FormField label="Motif" className="sm:col-span-2">
+                <Input
+                  value={maintenance.reason}
+                  maxLength={255}
+                  onChange={(event) => setMaintenance((current) => ({ ...current, reason: event.target.value }))}
+                />
+              </FormField>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" loading={busy}>
+                Enregistrer
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setMaintenance(null)}>
                 Annuler
-              </button>
+              </Button>
             </div>
           </form>
         ) : null}
+
         {canManage ? (
-          <form onSubmit={createRoom} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <label className="field">
-              Code
-              <input value={roomForm.code} onChange={update(setRoomForm)("code")} required maxLength={20} />
-            </label>
-            <label className="field">
-              Nom
-              <input value={roomForm.name} onChange={update(setRoomForm)("name")} required maxLength={100} />
-            </label>
-            <label className="field">
-              Batiment
-              <input value={roomForm.building} onChange={update(setRoomForm)("building")} maxLength={100} />
-            </label>
-            <label className="field">
-              Capacite
-              <input type="number" min="1" value={roomForm.capacity} onChange={update(setRoomForm)("capacity")} required />
-            </label>
-            <label className="field">
-              Type
-              <select value={roomForm.kind} onChange={update(setRoomForm)("kind")}>
+          <form onSubmit={createRoom} className="mt-4 grid grid-cols-2 gap-3 border-t border-hairline pt-4 sm:grid-cols-4">
+            <FormField label="Code" required>
+              <Input value={roomForm.code} onChange={update(setRoomForm)("code")} required maxLength={20} />
+            </FormField>
+            <FormField label="Nom" required>
+              <Input value={roomForm.name} onChange={update(setRoomForm)("name")} required maxLength={100} />
+            </FormField>
+            <FormField label="Bâtiment">
+              <Input value={roomForm.building} onChange={update(setRoomForm)("building")} maxLength={100} />
+            </FormField>
+            <FormField label="Capacité" required>
+              <Input type="number" min="1" value={roomForm.capacity} onChange={update(setRoomForm)("capacity")} required />
+            </FormField>
+            <FormField label="Type">
+              <Select value={roomForm.kind} onChange={update(setRoomForm)("kind")}>
                 {KINDS.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
                   </option>
                 ))}
-              </select>
-            </label>
-            <label className="field">
-              Faculte
-              <select value={roomForm.faculty} onChange={update(setRoomForm)("faculty")}>
+              </Select>
+            </FormField>
+            <FormField label="Faculté">
+              <Select value={roomForm.faculty} onChange={update(setRoomForm)("faculty")}>
                 <option value="">Salle commune (N3)</option>
                 {faculties.map((faculty) => (
                   <option key={faculty.id} value={faculty.id}>
                     {faculty.code}
                   </option>
                 ))}
-              </select>
-            </label>
-            <button type="submit" className="btn-primary self-start">
-              Ajouter la salle
-            </button>
+              </Select>
+            </FormField>
+            <div className="col-span-2 flex items-end sm:col-span-4">
+              <Button type="submit">Ajouter la salle</Button>
+            </div>
           </form>
         ) : null}
-      </div>
+      </Card>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeactivate)}
+        onClose={() => setConfirmDeactivate(null)}
+        onConfirm={confirmDeactivation}
+        loading={confirming}
+        title="Désactiver cette salle ?"
+        description={
+          confirmDeactivate
+            ? `La salle ${confirmDeactivate.code} ne pourra plus être réservée tant qu'elle n'est pas réactivée.`
+            : undefined
+        }
+        confirmLabel="Désactiver"
+        tone="danger"
+      />
     </section>
   );
 }

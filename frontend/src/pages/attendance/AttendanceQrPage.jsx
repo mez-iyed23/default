@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Clock, QrCode, RefreshCw, Square, Users } from "lucide-react";
 
 import PageHeader from "../../components/ui/PageHeader";
-import { Alert, Button, Card, StatusBadge } from "../../design_system";
+import { Alert, Button, Card, EmptyState, Skeleton, StatusBadge, useToast } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import {
   demarrerQr,
@@ -14,12 +14,14 @@ import {
 
 export default function AttendanceQrPage() {
   const { isDemo } = useAuth();
+  const { toast } = useToast();
   const [sessions, setSessions] = useState([]);
   const [sessionId, setSessionId] = useState(null);
   const [qr, setQr] = useState(null);
   const [roster, setRoster] = useState([]);
   const [erreur, setErreur] = useState(null);
   const [loadingRoster, setLoadingRoster] = useState(false);
+  const [chargement, setChargement] = useState(true);
 
   useEffect(() => {
     let annule = false;
@@ -32,6 +34,8 @@ export default function AttendanceQrPage() {
         setSessionId((normalisees.find((item) => item.is_open) ?? normalisees[0])?.id ?? null);
       } catch (error) {
         if (!annule) setErreur(error?.message ?? "Feuilles de présence indisponibles.");
+      } finally {
+        if (!annule) setChargement(false);
       }
     })();
     return () => {
@@ -84,9 +88,10 @@ export default function AttendanceQrPage() {
     if (!sessionId) return;
     setErreur(null);
     try {
-      const data = await demarrerQr(sessionId);
-      setQr(data);
+      const resultat = await demarrerQr(sessionId);
+      setQr(resultat);
       await chargerRoster(sessionId);
+      toast({ tone: "success", title: "QR démarré", description: "Le jeton tourne toutes les 20 secondes." });
     } catch (error) {
       setErreur(error?.message ?? "Impossible de démarrer le QR.");
     }
@@ -98,6 +103,7 @@ export default function AttendanceQrPage() {
       await fermerQr(sessionId);
       setQr(null);
       await chargerRoster(sessionId);
+      toast({ tone: "info", title: "QR fermé." });
     } catch (error) {
       setErreur(error?.message ?? "Impossible de fermer le QR.");
     }
@@ -160,6 +166,17 @@ export default function AttendanceQrPage() {
         </Alert>
       ) : null}
 
+      {chargement ? (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Skeleton className="h-80 lg:col-span-2" />
+          <Skeleton className="h-80" />
+        </div>
+      ) : !erreur && sessions.length === 0 ? (
+        <EmptyState
+          title="Aucune séance de présence"
+          description="Aucune feuille de présence n'est disponible pour générer un QR aujourd'hui."
+        />
+      ) : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card
           title="QR de la séance"
@@ -252,6 +269,7 @@ export default function AttendanceQrPage() {
           </Card>
         </div>
       </div>
+      )}
     </>
   );
 }
