@@ -27,6 +27,26 @@ from schedule.constants import SessionStatus
 class Command(BaseCommand):
     help = "Cree une seance demo dont le compteur QR (no-show) vient de demarrer."
 
+    def _nettoyer_anciennes_seances(self, teacher) -> None:
+        """Supprime les seances demo precedentes de cet enseignant.
+
+        Lancee a chaque demarrage du conteneur (voir ``render.yaml``), cette
+        commande doit rester idempotente : sans ce nettoyage, chaque reveil
+        apres mise en veille (plan gratuit) empilerait une nouvelle seance
+        "DEMO:QR_TIMER_LIVE" en plus des precedentes (deja declarees absentes),
+        et le compteur afficherait plusieurs lignes perimees au lieu d'une
+        seule, fraiche.
+        """
+        from attendance.models import AttendanceRecord, AttendanceSession
+
+        anciennes = ScheduleSession.objects.filter(teacher=teacher, notes="DEMO:QR_TIMER_LIVE")
+        ids = list(anciennes.values_list("pk", flat=True))
+        if not ids:
+            return
+        AttendanceRecord.objects.filter(attendance_session__timetable_session_id__in=ids).delete()
+        AttendanceSession.objects.filter(timetable_session_id__in=ids).delete()
+        anciennes.delete()  # cascade : TeacherAbsence lie a ces seances.
+
     def add_arguments(self, parser):
         parser.add_argument(
             "--teacher",
@@ -49,6 +69,8 @@ class Command(BaseCommand):
                 f"Enseignant '{matricule}' introuvable : lancez d'abord "
                 "'python manage.py seed_demo'."
             ) from exc
+
+        self._nettoyer_anciennes_seances(teacher)
 
         template = (
             ScheduleSession.objects.filter(teacher=teacher)
