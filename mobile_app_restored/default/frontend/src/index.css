@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Identité visuelle académique — jetons partagés M0 / M1 / M2 / M3.
+
+   Socle historique conservé :
+   * surface blanche franche      #FFFFFF
+   * toile froide                 #F8FAFC
+   * encre ardoise contrastée     #1E293B
+   * filets d'un pixel            #E2E8F0
+   * cramoisi académique          #E2001A (survol #B91C1C, teinte #FEF2F2)
+
+   Couche « design system » ajoutée (référence visuelle Bithack, restraint) :
+   * encre / texte atténué à contraste AA vérifié
+   * rampe sémantique succès / alerte / erreur / info
+   * rayons, ombres et mouvement uniques
+   * couverture arabe (Noto Sans Arabic) et monospace pour codes, horaires, compteurs
+
+   Tailwind v4 : les variables de `@theme` génèrent les utilitaires associés.
+--------------------------------------------------------------------------- */
+@theme {
+  /* --- Marque (existante) ------------------------------------------------ */
+  --color-brand-50: #fef2f2;
+  --color-brand-100: #fee2e2;
+  --color-brand-200: #fecaca;
+  --color-brand-300: #f1a7ae;
+  --color-brand-400: #ef4444;
+  --color-brand-500: #dc2626;
+  --color-brand-600: #e2001a;
+  --color-brand-700: #b91c1c;
+  --color-brand-800: #991b1b;
+  --color-brand-900: #7f1d1d;
+
+  /* --- Surfaces et texte ------------------------------------------------- */
+  --color-canvas: #f8fafc;
+  --color-surface: #ffffff;
+  --color-raised: #f8fafc;
+  --color-ink: #1e293b;
+  --color-muted: #5d5b54; /* 6.70:1 sur blanc */
+  --color-faint: #7c7a72; /* 4.30:1 — non-texte ou ≥ 18.66px gras uniquement */
+  --color-hairline: #e2e8f0;
+
+  /* --- Sémantique (vert / orange / rouge / bleu) ------------------------- */
+  --color-success-50: #f0fdf4;
+  --color-success-100: #dcfce7;
+  --color-success-600: #16a34a;
+  --color-success-700: #15803d;
+  --color-success-800: #166534;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-100: #fef3c7;
+  --color-warning-600: #d97706;
+  --color-warning-700: #b45309;
+  --color-warning-800: #92400e;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-100: #fee2e2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+
+  --color-info-50: #eff6ff;
+  --color-info-100: #dbeafe;
+  --color-info-600: #2563eb;
+  --color-info-700: #1d4ed8;
+  --color-info-800: #1e40af;
+
+  /* --- Typographie ------------------------------------------------------- */
+  --font-sans:
+    "Inter", "Noto Sans Arabic", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* --- Rayons ------------------------------------------------------------ */
+  --radius-sm: 0.375rem;
+  --radius-control: 0.5rem;
+  --radius-card: 1rem;
+  --radius-pill: 9999px;
+
+  /* --- Ombres (aucune par défaut : les filets séparent les surfaces) ------ */
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-overlay: 0 12px 32px -8px rgb(15 23 42 / 0.18);
+
+  /* --- Mouvement unique -------------------------------------------------- */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.011em;
+  }
+
+  /* Cible tactile confortable sur mobile (>= 360 px). */
+  button,
+  [role="button"],
+  a {
+    touch-action: manipulation;
+  }
+
+  /* Anneau de focus unique et visible (2px, décalage 2px). */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    @apply bg-brand-100 text-brand-900;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(148 163 184 / 0.6) transparent;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: rgb(148 163 184 / 0.6);
+  }
+
+  /* Cibles tactiles minimales (44 px) pour les contrôles denses. */
+  .tap-target {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   RTL : les icônes directionnelles sont retournées, le reste passe par des
+   propriétés logiques (ps-*, pe-*, ms-*, me-*, start-*, end-*, text-start).
+--------------------------------------------------------------------------- */
+[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+/* Les nombres, dates et codes restent en LTR même en contexte arabe. */
+.ltr-nums {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Transition de route discrète : fondu de 150 ms, sans déplacement. */
+@keyframes route-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.route-transition {
+  animation: route-fade 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

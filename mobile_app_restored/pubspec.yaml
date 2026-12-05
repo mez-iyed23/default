@@ -1,0 +1,31 @@
+name: r2_mobile
+description: تطبيق الهاتف R2 Pédagogie — فضاء الطالب وفضاء الأستاذ.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  dio: ^5.7.0
+  shared_preferences: ^2.3.2
+  mobile_scanner: ^5.2.3
+  qr_flutter: ^4.1.0
+  flutter_local_notifications: 17.2.3
+  open_filex: ^4.7.0
+  path_provider: ^2.1.5
+
+  material_ui: any
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/ubma_logo.png

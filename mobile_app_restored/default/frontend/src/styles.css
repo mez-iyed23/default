@@ -1,0 +1,277 @@
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  color: #1e293b;
+  background: #eef2f7;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input, select, textarea { font: inherit; }
+.app-shell { min-height: 100vh; }
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  color: white;
+  background: #0f172a;
+}
+.app-header span { color: #94a3b8; font-size: 14px; }
+.app-nav {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 24px;
+  background: white;
+  border-bottom: 1px solid #e2e8f0;
+}
+.app-nav button {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: white;
+  color: #334155;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.app-nav button.active { border-color: #0284c7; background: #e0f2fe; color: #0369a1; }
+.app-main { max-width: 1100px; margin: 24px auto; padding: 0 16px 32px; }
+
+.flex { display: flex; }
+.grid { display: grid; }
+.block { display: block; }
+.inline-flex { display: inline-flex; }
+.flex-col { flex-direction: column; }
+.flex-row { flex-direction: row; }
+.flex-wrap { flex-wrap: wrap; }
+.items-center { align-items: center; }
+.items-start { align-items: flex-start; }
+.justify-between { justify-content: space-between; }
+.justify-center { justify-content: center; }
+.gap-1 { gap: 4px; }
+.gap-2 { gap: 8px; }
+.gap-3 { gap: 12px; }
+.gap-4 { gap: 16px; }
+.w-full { width: 100%; }
+.max-w-sm { max-width: 384px; }
+.min-w-0 { min-width: 0; }
+.p-3 { padding: 12px; }
+.p-4 { padding: 16px; }
+.px-3 { padding-left: 12px; padding-right: 12px; }
+.px-4 { padding-left: 16px; padding-right: 16px; }
+.py-1 { padding-top: 4px; padding-bottom: 4px; }
+.py-2 { padding-top: 8px; padding-bottom: 8px; }
+.py-8 { padding-top: 32px; padding-bottom: 32px; }
+.mt-1 { margin-top: 4px; }
+.mt-3 { margin-top: 12px; }
+.rounded-lg { border-radius: 8px; }
+.rounded-xl { border-radius: 12px; }
+.border { border: 1px solid #cbd5e1; }
+.border-dashed { border-style: dashed; }
+.border-slate-200 { border-color: #e2e8f0; }
+.border-slate-300 { border-color: #cbd5e1; }
+.border-emerald-200 { border-color: #a7f3d0; }
+.border-rose-200 { border-color: #fecdd3; }
+.divide-y > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid #e2e8f0; }
+.text-xs { font-size: 12px; }
+.text-sm { font-size: 14px; }
+.text-lg { font-size: 18px; }
+.text-xl { font-size: 20px; }
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.text-center { text-align: center; }
+.text-white { color: white; }
+.text-slate-300 { color: #cbd5e1; }
+.text-slate-500 { color: #64748b; }
+.text-slate-600 { color: #475569; }
+.text-slate-700 { color: #334155; }
+.text-slate-800 { color: #1e293b; }
+.text-sky-600 { color: #0284c7; }
+.text-emerald-800 { color: #065f46; }
+.text-emerald-900 { color: #064e3b; }
+.text-rose-600 { color: #e11d48; }
+.text-rose-800 { color: #9f1239; }
+.bg-white { background: white; }
+.bg-slate-900 { background: #0f172a; }
+.bg-sky-600 { background: #0284c7; }
+.bg-emerald-50 { background: #ecfdf5; }
+.bg-emerald-600 { background: #059669; }
+.bg-rose-50 { background: #fff1f2; }
+.bg-rose-600 { background: #e11d48; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overflow-hidden { overflow: hidden; }
+.relative { position: relative; }
+.absolute { position: absolute; }
+.inset-0 { inset: 0; }
+.h-64 { height: 256px; }
+.object-cover { object-fit: cover; }
+.whitespace-nowrap { white-space: nowrap; }
+.disabled\:opacity-50:disabled, button:disabled { opacity: 0.5; }
+button { cursor: pointer; }
+
+/* --- Utilitaires manquants (classes utilisees par les pages P3) --------- */
+.flex-1 { flex: 1 1 0%; }
+.self-start { align-self: flex-start; }
+.grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.space-y-1 > * + * { margin-top: 4px; }
+.min-w-full { min-width: 100%; }
+.overflow-x-auto { overflow-x: auto; }
+.h-48 { height: 192px; }
+.w-48 { width: 192px; }
+.p-2 { padding: 8px; }
+.px-2 { padding-left: 8px; padding-right: 8px; }
+.py-0\.5 { padding-top: 2px; padding-bottom: 2px; }
+.py-1\.5 { padding-top: 6px; padding-bottom: 6px; }
+.py-3 { padding-top: 12px; padding-bottom: 12px; }
+.mt-2 { margin-top: 8px; }
+.ml-2 { margin-left: 8px; }
+.rounded-md { border-radius: 6px; }
+.rounded-full { border-radius: 9999px; }
+.text-left { text-align: left; }
+.text-2xl { font-size: 24px; }
+.font-normal { font-weight: 400; }
+.underline { text-decoration: underline; }
+.divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-top-color: #f1f5f9; }
+.divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-top-color: #e2e8f0; }
+.border-amber-200 { border-color: #fde68a; }
+.border-sky-600 { border-color: #0284c7; }
+.bg-slate-50 { background: #f8fafc; }
+.bg-slate-100 { background: #f1f5f9; }
+.bg-slate-200 { background: #e2e8f0; }
+.bg-slate-800 { background: #1e293b; }
+.bg-amber-50 { background: #fffbeb; }
+.bg-amber-100 { background: #fef3c7; }
+.bg-emerald-100 { background: #d1fae5; }
+.bg-rose-100 { background: #ffe4e6; }
+.bg-sky-100 { background: #e0f2fe; }
+.text-slate-400 { color: #94a3b8; }
+.text-amber-700 { color: #b45309; }
+.text-amber-800 { color: #92400e; }
+.text-amber-900 { color: #78350f; }
+.text-rose-700 { color: #be123c; }
+.text-sky-700 { color: #0369a1; }
+.text-sky-800 { color: #075985; }
+.hover\:text-rose-800:hover { color: #9f1239; }
+.focus\:border-sky-500:focus { border-color: #0ea5e9; }
+.focus\:outline-none:focus { outline: none; }
+.qr-image { width: 100%; height: 100%; image-rendering: pixelated; }
+input, select, textarea { max-width: 100%; }
+
+@media (min-width: 640px) {
+  .sm\:flex-row { flex-direction: row; }
+  .sm\:items-center { align-items: center; }
+  .sm\:justify-between { justify-content: space-between; }
+  .sm\:p-5 { padding: 20px; }
+  .sm\:text-sm { font-size: 14px; }
+  .sm\:text-xl { font-size: 20px; }
+  .sm\:h-60 { height: 240px; }
+  .sm\:w-60 { width: 240px; }
+  .sm\:grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sm\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sm\:grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1024px) {
+  .lg\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 639px) {
+  .app-header { padding: 12px 16px; }
+  .app-nav { padding: 8px 12px; }
+  .app-main { margin-top: 12px; padding: 0 8px 24px; }
+}
+
+/* --- Connexion ----------------------------------------------------------- */
+.login-card {
+  max-width: 380px;
+  margin: 48px auto;
+  padding: 24px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.field input, .field select {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: white;
+}
+.btn-primary {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  color: white;
+  background: #0284c7;
+  font-weight: 500;
+}
+.btn-secondary {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 16px;
+  color: #334155;
+  background: white;
+  font-weight: 500;
+}
+.app-header button { color: #e2e8f0; background: transparent; border: 1px solid #475569; border-radius: 8px; padding: 6px 10px; }
+
+/* --- M1 Emploi du temps ---------------------------------------------------- */
+.card { border: 1px solid #e2e8f0; border-radius: 12px; background: white; padding: 16px; }
+.field textarea { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; }
+.btn-danger { border: 1px solid #fecdd3; border-radius: 8px; padding: 6px 12px; color: #be123c; background: #fff1f2; font-weight: 500; }
+.btn-small { padding: 4px 10px; font-size: 12px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.week-grid { display: grid; gap: 8px; grid-template-columns: 1fr; }
+.week-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.week-day__header { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 600; }
+.schedule-card { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; background: white; border: 1px solid #e2e8f0; border-left: 4px solid #0284c7; }
+.schedule-card--td { border-left-color: #059669; }
+.schedule-card--tp { border-left-color: #d97706; }
+.schedule-card.is-cancelled { opacity: 0.7; background: #fff1f2; }
+.schedule-card.is-cancelled p.font-medium { text-decoration: line-through; }
+.table-scroll { overflow-x: auto; }
+.data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.data-table th, .data-table td { padding: 6px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+.data-table th { font-size: 12px; color: #64748b; font-weight: 600; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; z-index: 20; }
+.modal { width: 100%; max-width: 640px; background: white; border-radius: 12px; padding: 16px; }
+@media (min-width: 900px) {
+  .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
+}
+
+/* M1 - ameliorations emploi du temps : jour courant et impression. */
+.week-day.is-today { border-color: #0284c7; background: #f0f9ff; box-shadow: inset 0 3px 0 #0284c7; }
+.today-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #0284c7; color: white; font-size: 11px; font-weight: 600; }
+@media print {
+  .app-header, .app-nav, .no-print, .schedule-card button, .tabs, .modal-backdrop { display: none !important; }
+  .app-main { padding: 0; }
+  .card, .week-day, .schedule-card { box-shadow: none; break-inside: avoid; }
+  .week-grid { grid-template-columns: repeat(var(--days, 5), minmax(0, 1fr)); }
+}
+
+/* M1 - glisser-deposer de l'emploi du temps. */
+.schedule-card-wrapper.is-draggable > .schedule-card { cursor: grab; position: relative; padding-left: 18px; }
+.schedule-card-wrapper.is-draggable > .schedule-card::before { content: "::"; position: absolute; left: 6px; top: 8px; color: #94a3b8; font-weight: 700; letter-spacing: -1px; }
+.schedule-card-wrapper.is-draggable > .schedule-card:hover { box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18); }
+.schedule-card-wrapper.is-draggable:active > .schedule-card { cursor: grabbing; }
+.schedule-card-wrapper.is-moving > .schedule-card { opacity: 0.45; border-style: dashed; }
+.schedule-card-pending { display: flex; flex-direction: column; gap: 2px; }
+.schedule-card-pending > .schedule-card { border: 2px dashed #0284c7; background: #f0f9ff; animation: m1-pulse 1.2s ease-in-out infinite; }
+@keyframes m1-pulse { 50% { opacity: 0.6; } }
+.drop-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 4px; padding: 4px; border-radius: 8px; background: white; border: 1px dashed #cbd5e1; }
+.drop-zone { display: flex; justify-content: center; gap: 2px; padding: 4px 2px; border-radius: 6px; font-size: 11px; font-variant-numeric: tabular-nums; user-select: none; }
+.drop-zone.is-valid { border: 1px dashed #059669; background: #ecfdf5; color: #065f46; }
+.drop-zone.is-valid.is-hover { background: #059669; color: white; border-style: solid; }
+.drop-zone.is-invalid { border: 1px solid #fecdd3; color: #9f1239; cursor: not-allowed; background: repeating-linear-gradient(45deg, #fff1f2, #fff1f2 4px, #ffe4e6 4px, #ffe4e6 8px); }
+.drop-zone.is-current { border: 1px solid #0284c7; background: #e0f2fe; color: #0369a1; font-weight: 600; }
+@media (pointer: coarse) {
+  /* Tactile : le glisser natif n'est pas fiable ; le bouton « Deplacer » sert d'alternative. */
+  .drag-hint { display: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+  .schedule-card-wrapper.is-draggable > .schedule-card { padding-left: 8px; cursor: default; }
+}
+@media print {
+  .drop-zones, .drag-hint, .schedule-card-pending { display: none !important; }
+  .schedule-card-wrapper.is-draggable > .schedule-card::before { content: none; }
+}
