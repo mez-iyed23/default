@@ -37,6 +37,11 @@ urlpatterns = [
     # M2/M3 : compteur QR de 20 minutes (absence presume + notifications)
     path("qr-deadlines/", views.QrDeadlineListView.as_view(), name="qr-deadline-list"),
     path("sessions/<int:pk>/qr-deadline/", views.SessionNoShowView.as_view(), name="session-qr-deadline"),
+    path(
+        "sessions/<int:pk>/qr-deadline/reset/",
+        views.SessionNoShowResetView.as_view(),
+        name="session-qr-deadline-reset",
+    ),
     # CDC M3 : absences enseignants
     path("sessions/<int:pk>/absence/", views.SessionAbsenceDeclareView.as_view(), name="session-absence"),
     # CDC M1 : examens (EMD)

@@ -125,7 +125,7 @@ export default function AttendanceQrPage() {
                 value={sessionId ?? ""}
                 onChange={(event) => setSessionId(Number(event.target.value))}
                 aria-label="Choisir une séance"
-                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm sm:h-9 sm:w-auto sm:max-w-56"
+                className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800 sm:h-9 sm:w-auto sm:max-w-56"
               >
                 {sessions.map((item) => (
                   <option key={item.id} value={item.id}>

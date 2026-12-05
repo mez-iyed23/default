@@ -266,7 +266,7 @@ export default function AttendancePage() {
                 value={sessionId ?? ""}
                 onChange={(event) => setSessionId(Number(event.target.value))}
                 aria-label="Choisir une feuille de présence"
-                className="h-9 max-w-56 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+                className="h-9 max-w-56 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-800"
               >
                 {sessions.map((item) => (
                   <option key={item.id} value={item.id}>

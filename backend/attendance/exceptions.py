@@ -36,6 +36,17 @@ class QrNotStarted(APIException):
     default_code = "QR_NOT_STARTED"
 
 
+class TeacherDeclaredAbsent(APIException):
+    """M2/M3 : le compteur QR a expire, l'enseignant est declare absent."""
+
+    status_code = 409
+    default_detail = (
+        "Vous avez ete declare absent pour cette seance (compteur QR ecoule). "
+        "Reinitialisez le compteur pour generer un QR."
+    )
+    default_code = "TEACHER_DECLARED_ABSENT"
+
+
 class NotInGroup(PermissionDenied):
     default_detail = "Cet etudiant n'appartient pas au groupe de la seance."
     default_code = "NOT_IN_GROUP"

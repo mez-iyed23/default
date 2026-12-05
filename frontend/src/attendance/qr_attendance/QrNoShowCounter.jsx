@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Clock, QrCode } from "lucide-react";
+import { AlertTriangle, Clock, QrCode, RotateCcw } from "lucide-react";
 
 import { apiRequest } from "../services/api";
 
@@ -7,21 +7,21 @@ import { apiRequest } from "../services/api";
  * M2/M3 - compteur QR de 5 minutes.
  *
  * Pour chaque seance du jour de l'enseignant, le serveur renvoie l'echeance
- * (debut + 5 min) et l'etat du QR. Tant qu'aucun QR n'est genere, le
+ * reelle (debut + 5 min) et l'etat du QR. Tant qu'aucun QR n'est genere, le
  * decompte tourne ; a l'echeance la page demande au serveur de declarer
  * l'absence (le serveur reste l'autorite : il refuse avant l'heure et
  * n'cree jamais deux fois la meme absence). Le departement et les etudiants
- * sont notifies par le serveur.
+ * sont notifies par le serveur. Une fois declare absent, le serveur refuse
+ * aussi de demarrer un nouveau QR tant que le bouton "Reinitialiser" n'a pas
+ * ete utilise.
  */
 export default function QrNoShowCounter({ qrActive = false, refreshTrigger = null }) {
   const [rows, setRows] = useState([]);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState(null);
+  const [resetting, setResetting] = useState(null);
   const previous = useRef(new Map());
   const declared = useRef(new Set());
-  // Fresh 5-minute demo deadline on every page load/refresh so the presenter
-  // can always demonstrate the 05:00 -> 00:00 countdown and stopping it with QR.
-  const freshDeadlineRef = useRef(Date.now() + 5 * 60 * 1000);
 
   const load = useCallback(async () => {
     try {
@@ -44,10 +44,11 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
     return () => window.clearInterval(timer);
   }, []);
 
-  // A l'echeance, le serveur declare l'absence (une seule fois par seance).
+  // A l'echeance reelle (cote serveur), le serveur declare l'absence (une
+  // seule fois par seance) : chaque ligne utilise sa propre echeance.
   useEffect(() => {
     rows.forEach((row) => {
-      const deadline = freshDeadlineRef.current;
+      const deadline = new Date(row.deadline_at).getTime();
       const left = Math.max(0, Math.round((deadline - now) / 1000));
       const was = previous.current.get(row.session_id);
       previous.current.set(row.session_id, left);
@@ -76,6 +77,26 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
     });
   }, [now, rows, qrActive]);
 
+  async function reinitialiser(sessionId) {
+    setResetting(sessionId);
+    setError(null);
+    try {
+      const result = await apiRequest(`/schedule/sessions/${sessionId}/qr-deadline/reset/`, {
+        method: "POST",
+        body: {},
+      });
+      declared.current.delete(sessionId);
+      previous.current.delete(sessionId);
+      setRows((current) =>
+        current.map((item) => (item.session_id === sessionId ? { ...item, ...result } : item)),
+      );
+    } catch (err) {
+      setError(err?.message ?? "Impossible de reinitialiser le compteur.");
+    } finally {
+      setResetting(null);
+    }
+  }
+
   const visible = rows.slice(0, 4);
   if (!visible.length) return null;
 
@@ -88,8 +109,10 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
             Compteur 5 minutes — 1er QR code
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            Le compte à rebours de 05:00 à 00:00 s&apos;arrête dès que le premier QR code est généré.
-            Sans QR à 00:00, l&apos;enseignant est déclaré absent et le département ainsi que les étudiants sont notifiés.
+            Le compte à rebours s&apos;arrête dès que le premier QR code est généré. Sans QR à
+            l&apos;échéance, l&apos;enseignant est déclaré absent, le département ainsi que les
+            étudiants sont notifiés, et il ne peut plus démarrer de QR tant que le compteur n&apos;est
+            pas réinitialisé.
           </p>
         </div>
       </div>
@@ -103,7 +126,8 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
       <ul className="mt-3 flex flex-col gap-2">
         {visible.map((row) => {
           const session = row.session || {};
-          const left = Math.max(0, Math.round((freshDeadlineRef.current - now) / 1000));
+          const deadline = new Date(row.deadline_at).getTime();
+          const left = Math.max(0, Math.round((deadline - now) / 1000));
           const minutes = String(Math.floor(left / 60)).padStart(2, "0");
           const seconds = String(left % 60).padStart(2, "0");
           const stopped = Boolean(qrActive);
@@ -129,10 +153,21 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
 
               <div className="flex flex-wrap items-center gap-3">
                 {row.declared ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">
-                    <AlertTriangle aria-hidden="true" className="size-4" />
-                    00:00 — Absent (département et étudiants notifiés)
-                  </span>
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">
+                      <AlertTriangle aria-hidden="true" className="size-4" />
+                      00:00 — Absent (département et étudiants notifiés)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => reinitialiser(row.session_id)}
+                      disabled={resetting === row.session_id}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
+                    >
+                      <RotateCcw aria-hidden="true" className="size-3.5" />
+                      {resetting === row.session_id ? "Réinitialisation..." : "Réinitialiser le compteur"}
+                    </button>
+                  </>
                 ) : stopped ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
                     <QrCode aria-hidden="true" className="size-4" />

@@ -106,10 +106,11 @@ export const scheduleApi = {
   decideExtraClass: (id, action, reason = "") =>
     call(`/schedule/extra-classes/${id}/decision/`, { method: "POST", body: { action, reason } }),
 
-  // M2/M3 : compteur QR de 20 minutes (absence presumee + notifications)
+  // M2/M3 : compteur QR de 5 minutes (absence presumee + notifications)
   qrDeadlines: (params) => call(`/schedule/qr-deadlines/${qs(params)}`),
   qrDeadline: (id) => call(`/schedule/sessions/${id}/qr-deadline/`),
   declareQrNoShow: (id) => call(`/schedule/sessions/${id}/qr-deadline/`, { method: "POST", body: {} }),
+  resetQrDeadline: (id) => call(`/schedule/sessions/${id}/qr-deadline/reset/`, { method: "POST", body: {} }),
 
   // CDC M3 : absences enseignants
   teacherAbsences: () => call("/schedule/teacher-absences/"),

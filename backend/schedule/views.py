@@ -663,6 +663,25 @@ class SessionNoShowView(APIView):
         )
 
 
+class SessionNoShowResetView(APIView):
+    """Bouton 'Reinitialiser le compteur' : leve l'absence en cours et repart
+    sur une fenetre fraiche a partir de maintenant."""
+
+    permission_classes = [IsActiveAuthenticated]
+
+    def post(self, request, pk):
+        session = visible_session(request, pk)
+        if not (
+            session.teacher_id == request.user.pk
+            or is_superuser(request.user)
+            or has_role(request.user, ADMIN_ROLES)
+        ):
+            raise PermissionDeniedError("Acces refuse a cette seance.")
+        return Response(
+            absence_services.reset_no_show(session=session, actor=request.user, request=request)
+        )
+
+
 class MakeupDecisionView(APIView):
     permission_classes = [IsActiveAuthenticated]
 

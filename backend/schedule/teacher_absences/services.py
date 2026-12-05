@@ -78,9 +78,14 @@ def qr_no_show_state(session: ScheduleSession, *, now=None) -> dict:
     deadline = qr_deadline(session)
     started = _attendance_opened(session.pk)
     qr_started = _qr_started(session.pk)
+    # Seules DECLARED/PRESUMED bloquent reellement la generation du QR (voir
+    # ``attendance._ensure_not_declared_absent``) : une fois REGULARIZED (via
+    # le bouton de reinitialisation) ou decidee par N1, le compteur peut
+    # reprendre normalement.
     absence = (
-        TeacherAbsence.objects.filter(session=session)
-        .exclude(status=AbsenceStatus.CLEARED)
+        TeacherAbsence.objects.filter(
+            session=session, status__in=(AbsenceStatus.DECLARED, AbsenceStatus.PRESUMED)
+        )
         .order_by("-pk")
         .first()
     )
@@ -96,7 +101,7 @@ def qr_no_show_state(session: ScheduleSession, *, now=None) -> dict:
         "qr_started": qr_started,
         "absence_id": absence.pk if absence else None,
         "absence_status": absence.status if absence else "",
-        "declared": bool(absence and absence.status != AbsenceStatus.CLEARED),
+        "declared": bool(absence),
     }
 
 
@@ -304,6 +309,53 @@ def enforce_no_show(*, session: ScheduleSession, actor=None, now=None, request=N
         "absence_id": absence.pk,
         **qr_no_show_state(session, now=now),
     }
+
+
+def reset_no_show(*, session: ScheduleSession, actor=None, now=None, request=None) -> dict:
+    """Reinitialise le compteur QR d'une seance : leve l'absence presumee/
+    declaree en cours (regularisee, N1 reste informe) et repart sur une
+    fenetre fraiche de ``QR_NO_SHOW_DELAY_MINUTES`` a partir de maintenant.
+
+    Reservee a l'enseignant de la seance (ou a un admin du parcours) :
+    utile en demonstration pour rejouer le scenario sans ligne de commande,
+    et pour l'enseignant qui a eu un oubli reel une fois la seance reprise.
+    """
+    now = now or timezone.now()
+    with transaction.atomic():
+        session = ScheduleSession.objects.select_for_update().select_related(
+            "program__department__faculty", "teacher", "room", "module"
+        ).get(pk=session.pk)
+        if actor is not None:
+            _ensure_owner_or_admin(actor, session)
+        open_absences = list(
+            TeacherAbsence.objects.select_for_update().filter(
+                session=session, status__in=(AbsenceStatus.DECLARED, AbsenceStatus.PRESUMED)
+            )
+        )
+        for absence in open_absences:
+            absence.status = AbsenceStatus.REGULARIZED
+            absence.regularized_at = now
+            absence.save(update_fields=["status", "regularized_at"])
+            events.audit(
+                "teacher_absence_regularized",
+                actor=actor,
+                target=absence,
+                before={"status": AbsenceStatus.PRESUMED},
+                after={"status": absence.status, "source": "qr_no_show_reset"},
+                request=request,
+            )
+        local_now = timezone.localtime(now)
+        session.date = local_now.date()
+        session.start_time = local_now.time().replace(microsecond=0)
+        session.save(update_fields=["date", "start_time"])
+        events.audit(
+            "qr_no_show_reset",
+            actor=actor,
+            target=session,
+            after={"session_id": session.pk, "reset_at": now.isoformat()},
+            request=request,
+        )
+    return qr_no_show_state(session, now=now)
 
 
 def regularize_absence(*, actor, absence: TeacherAbsence, reason: str, request=None) -> TeacherAbsence:

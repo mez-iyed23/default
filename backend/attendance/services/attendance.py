@@ -37,6 +37,7 @@ from ..exceptions import (
     NotInGroup,
     QrNotStarted,
     SessionClosed,
+    TeacherDeclaredAbsent,
 )
 from ..models import AttendanceRecord, AttendanceSession
 from ..permissions import has_role
@@ -317,6 +318,23 @@ def _linked_timetable_session(session: AttendanceSession):
     except LookupError:
         return None
     return model.objects.filter(pk=session.timetable_session_id).first()
+
+
+def _ensure_not_declared_absent(session: AttendanceSession) -> None:
+    """Bloque la generation du QR si le compteur no-show a deja conclu a
+    l'absence de l'enseignant (statut encore ouvert, non regularise)."""
+    timetable_session = _linked_timetable_session(session)
+    if timetable_session is None:
+        return
+    try:
+        model = apps.get_model("schedule", "TeacherAbsence")
+    except LookupError:
+        return
+    blocking = model.objects.filter(
+        session=timetable_session, status__in=("DECLARED", "PRESUMED")
+    ).exists()
+    if blocking:
+        raise TeacherDeclaredAbsent()
 
 
 def _resolve_timetable_session(
@@ -713,6 +731,7 @@ def start_qr(session: AttendanceSession, actor, *, request=None) -> AttendanceSe
     _lock(session)
     if not session.is_open:
         raise SessionClosed()
+    _ensure_not_declared_absent(session)
     if not session.qr_secret or session.qr_closed_at is not None:
         session.qr_secret = qr.new_secret()
         session.qr_started_at = timezone.now()
