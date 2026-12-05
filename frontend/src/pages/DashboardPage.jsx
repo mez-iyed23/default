@@ -505,8 +505,8 @@ export default function DashboardPage() {
                     <Camera aria-hidden="true" className="size-5" />
                   </span>
                   <span>
-                    Scanner QR Pr?sence
-                    <span className="mt-0.5 block text-xs font-normal text-white/85">Marquez votre pr?sence en 1 scan</span>
+                    Scanner QR Présence
+                    <span className="mt-0.5 block text-xs font-normal text-white/85">Marquez votre présence en 1 scan</span>
                   </span>
                 </span>
                 <ArrowRight aria-hidden="true" className="size-5 shrink-0" />

@@ -77,9 +77,9 @@ export default function LoginPage() {
           </span>
           <div>
             <p className="text-sm font-semibold tracking-tight text-ink">
-              PUI ? R2 P?dagogie
+              PUI — R2 Pédagogie
             </p>
-            <p className="text-xs text-slate-500">Espace p?dagogique unifi? ? socle P1</p>
+            <p className="text-xs text-slate-500">Espace pédagogique unifié — socle P1</p>
           </div>
         </div>
 
@@ -92,15 +92,15 @@ export default function LoginPage() {
           </p>
 
           {isDemo ? (
-            <Alert tone="warning" title="Aper?u local" className="mt-4">
+            <Alert tone="warning" title="Aperçu local" className="mt-4">
               L'API Django n'est pas joignable : la connexion ouvre le profil de
-              d?monstration ({mode}). D?marrez le backend pour une authentification
-              r?elle.
+              démonstration ({mode}). Démarrez le backend pour une authentification
+              réelle.
             </Alert>
           ) : null}
 
           {erreur ? (
-            <Alert tone="error" title="Connexion refus?e" className="mt-4">
+            <Alert tone="error" title="Connexion refusée" className="mt-4">
               {erreur}
             </Alert>
           ) : null}
@@ -134,7 +134,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder="????????"
+                placeholder="••••••••"
                 className="h-10 w-full rounded-md border border-hairline bg-white px-3 text-sm text-ink shadow-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-600/15 focus:outline-none"
               />
             </div>
@@ -161,7 +161,7 @@ export default function LoginPage() {
             {showServer ? (
               <form onSubmit={enregistrerServeur} className="mt-3 space-y-2">
                 <label htmlFor="server-url" className="block text-[11px] font-medium text-slate-600">
-                  Adresse du serveur Django (m?me base de donn?es que le site web)
+                  Adresse du serveur Django (même base de données que le site web)
                 </label>
                 <input
                   id="server-url"
@@ -174,11 +174,11 @@ export default function LoginPage() {
                 />
                 <div className="flex items-center gap-2">
                   <Button type="submit" size="sm" variant="secondary">Enregistrer</Button>
-                  {serverSaved ? <span className="text-[11px] text-emerald-700">Enregistr?. Reconnectez-vous.</span> : null}
+                  {serverSaved ? <span className="text-[11px] text-emerald-700">Enregistré. Reconnectez-vous.</span> : null}
                 </div>
                 <p className="text-[11px] leading-relaxed text-slate-500">
-                  Laissez vide pour le mode par d?faut. Sur un vrai t?l?phone, indiquez l'IP Wi-Fi du PC
-                  (ex. <span className="font-mono">http://192.168.1.15:8000</span>). ?mulateur Android :
+                  Laissez vide pour le mode par défaut. Sur un vrai téléphone, indiquez l'IP Wi-Fi du PC
+                  (ex. <span className="font-mono">http://192.168.1.15:8000</span>). Émulateur Android :
                   <span className="font-mono"> http://10.0.2.2:8000</span>.
                   <br />API active : <span className="font-mono break-all">{getApiBaseUrl()}</span>
                 </p>
@@ -188,7 +188,7 @@ export default function LoginPage() {
 
           <div className="mt-5 border-t border-hairline pt-4">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-              Comptes de d?monstration (mot de passe : demo12345)
+              Comptes de démonstration (mot de passe : demo12345)
             </p>
             <div className="flex flex-wrap gap-1.5">
               {COMPTES_DEMO.map((compte) => (
@@ -207,8 +207,8 @@ export default function LoginPage() {
 
           <p className="mt-4 flex items-start gap-2 border-t border-hairline pt-4 text-xs text-slate-500">
             <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-brand-600" />
-            Les r?les (A1, A2, A3, N1, N2, N3) sont attribu?s par le backend : le
-            client ne fait qu'afficher ceux qui sont accord?s.
+            Les rôles (A1, A2, A3, N1, N2, N3) sont attribués par le backend : le
+            client ne fait qu'afficher ceux qui sont accordés.
           </p>
         </div>
       </div>
