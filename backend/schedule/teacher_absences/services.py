@@ -311,14 +311,39 @@ def enforce_no_show(*, session: ScheduleSession, actor=None, now=None, request=N
     }
 
 
+def _clear_attendance_sheet(session_id: int, *, actor=None, request=None) -> None:
+    """Efface la feuille de presence (et son QR) liee a la seance, pour que
+    le bouton 'Reinitialiser' puisse rejouer la demo meme apres un QR deja
+    genere avec succes : sans cela, 'un premier QR genere' reste definitif
+    et le compteur ne redemarre jamais (comportement normal hors demo).
+    """
+    if not apps.is_installed("attendance"):
+        return
+    attendance_session_model = apps.get_model("attendance", "AttendanceSession")
+    sheet = attendance_session_model.objects.filter(timetable_session_id=session_id).first()
+    if sheet is None:
+        return
+    sheet.records.all().delete()
+    sheet.delete()
+    events.audit(
+        "qr_no_show_reset_cleared_sheet",
+        actor=actor,
+        target=None,
+        after={"session_id": session_id},
+        request=request,
+    )
+
+
 def reset_no_show(*, session: ScheduleSession, actor=None, now=None, request=None) -> dict:
     """Reinitialise le compteur QR d'une seance : leve l'absence presumee/
-    declaree en cours (regularisee, N1 reste informe) et repart sur une
-    fenetre fraiche de ``QR_NO_SHOW_DELAY_MINUTES`` a partir de maintenant.
+    declaree en cours (regularisee, N1 reste informe), efface la feuille de
+    presence si un QR avait deja ete genere, et repart sur une fenetre
+    fraiche de ``QR_NO_SHOW_DELAY_MINUTES`` a partir de maintenant.
 
     Reservee a l'enseignant de la seance (ou a un admin du parcours) :
-    utile en demonstration pour rejouer le scenario sans ligne de commande,
-    et pour l'enseignant qui a eu un oubli reel une fois la seance reprise.
+    utile en demonstration pour rejouer le scenario a volonte (y compris
+    apres un QR genere avec succes) sans ligne de commande, et pour
+    l'enseignant qui a eu un oubli reel une fois la seance reprise.
     """
     now = now or timezone.now()
     with transaction.atomic():
@@ -344,6 +369,7 @@ def reset_no_show(*, session: ScheduleSession, actor=None, now=None, request=Non
                 after={"status": absence.status, "source": "qr_no_show_reset"},
                 request=request,
             )
+        _clear_attendance_sheet(session.pk, actor=actor, request=request)
         local_now = timezone.localtime(now)
         session.date = local_now.date()
         session.start_time = local_now.time().replace(microsecond=0)

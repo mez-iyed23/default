@@ -153,21 +153,10 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
 
               <div className="flex flex-wrap items-center gap-3">
                 {row.declared ? (
-                  <>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">
-                      <AlertTriangle aria-hidden="true" className="size-4" />
-                      00:00 — Absent (département et étudiants notifiés)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => reinitialiser(row.session_id)}
-                      disabled={resetting === row.session_id}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60"
-                    >
-                      <RotateCcw aria-hidden="true" className="size-3.5" />
-                      {resetting === row.session_id ? "Réinitialisation..." : "Réinitialiser le compteur"}
-                    </button>
-                  </>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-3 py-1 text-xs font-bold text-white">
+                    <AlertTriangle aria-hidden="true" className="size-4" />
+                    00:00 — Absent (département et étudiants notifiés)
+                  </span>
                 ) : stopped ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-bold text-white">
                     <QrCode aria-hidden="true" className="size-4" />
@@ -182,6 +171,17 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
                     <span>{minutes}:{seconds}</span>
                   </div>
                 )}
+                {/* Toujours disponible : rejoue la demo sans attendre
+                    l'echeance, meme apres un QR genere avec succes. */}
+                <button
+                  type="button"
+                  onClick={() => reinitialiser(row.session_id)}
+                  disabled={resetting === row.session_id}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-60"
+                >
+                  <RotateCcw aria-hidden="true" className="size-3.5" />
+                  {resetting === row.session_id ? "Réinitialisation..." : "Réinitialiser le compteur"}
+                </button>
               </div>
             </li>
           );
