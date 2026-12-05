@@ -54,7 +54,6 @@ docker compose up
 | A3 | A3-LOGISTIQUE | Support (lecture seule) |
 | N1 | N1-DEPARTEMENT | Gestion EDT, validation des justificatifs |
 | N2 | N2-FACULTE | Consultation faculté |
-| N3 | N3-RECTORAT | Autorité supérieure |
 
 ## Parcours jury (7 minutes)
 

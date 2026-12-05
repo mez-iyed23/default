@@ -129,16 +129,6 @@ export const DEMO_USERS = {
     groupe: "Décanat",
     roles: ["N2"],
   },
-  "N3-RECTORAT": {
-    matricule: "N3-RECTORAT",
-    full_name: "Farid Benali",
-    email: "n3@example.com",
-    departement: "Rectorat",
-    specialite: "Université",
-    niveau: "—",
-    groupe: "Direction générale",
-    roles: ["N3"],
-  },
 };
 
 function trouverDemoParMatricule(matricule) {
