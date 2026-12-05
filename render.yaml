@@ -1,0 +1,75 @@
+## Blueprint Render — déploiement public de démonstration.
+##
+## Usage : sur render.com, "New +" -> "Blueprint", connecter le dépôt GitHub
+## mez-iyed23/default, puis "Apply". Render crée automatiquement la base,
+## le backend et le frontend décrits ci-dessous.
+##
+## Les URL ci-dessous supposent que les noms de service "r2-pedagogie-backend"
+## et "r2-pedagogie-frontend" sont libres (-> https://<nom>.onrender.com). Si
+## Render les fait suivre d'un suffixe (nom déjà pris), mettre à jour
+## VITE_API_BASE_URL et CSRF_TRUSTED_ORIGINS après le premier déploiement avec
+## les URL réelles, puis relancer un déploiement du service concerné.
+##
+## Remarque : il s'agit d'une démonstration (comptes "demo12345", DEBUG actif)
+## — voir README.md pour la liste des comptes de démonstration.
+databases:
+  - name: r2-pedagogie-db
+    plan: free
+    databaseName: r2_pedagogie
+    user: r2_pedagogie
+
+services:
+  - type: web
+    name: r2-pedagogie-backend
+    runtime: docker
+    rootDir: backend
+    plan: free
+    dockerCommand: >
+      sh -c "python manage.py migrate &&
+             python manage.py seed_demo &&
+             python manage.py collectstatic --noinput &&
+             gunicorn config.wsgi:application --bind 0.0.0.0:$PORT"
+    envVars:
+      - key: DJANGO_DEBUG
+        value: "True"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DB_ENGINE
+        value: postgresql
+      - key: DB_NAME
+        fromDatabase:
+          name: r2-pedagogie-db
+          property: database
+      - key: DB_USER
+        fromDatabase:
+          name: r2-pedagogie-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: r2-pedagogie-db
+          property: password
+      - key: DB_HOST
+        fromDatabase:
+          name: r2-pedagogie-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: r2-pedagogie-db
+          property: port
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://r2-pedagogie-frontend.onrender.com"
+
+  - type: web
+    name: r2-pedagogie-frontend
+    runtime: static
+    rootDir: frontend
+    plan: free
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: "https://r2-pedagogie-backend.onrender.com/api/v1"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
