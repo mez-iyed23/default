@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
 import TeacherAttendancePage from "../../attendance/manual_attendance/TeacherAttendancePage";
 import WeekTimetable from "../calendar/WeekTimetable";
@@ -97,6 +97,29 @@ export default function TimetablePage({ profile }) {
     if (view === "week") delete query.semester;
     return query;
   }, [filters, mine, view]);
+
+  // Grille horaire officielle : le departement du parcours de la seance
+  // selectionne la grille RG-02 (variante Ramadan et pause comprises).
+  // Cache par (jour, departement, annee) : le glisser-deposer charge la semaine
+  // une seule fois.
+  const departmentByProgram = useMemo(
+    () => new Map(programs.map((program) => [program.id, program.department])),
+    [programs],
+  );
+  const gridCache = useRef(new Map());
+  const loadGrid = useCallback(
+    async (day, session) => {
+      const department = departmentByProgram.get(session.program) ?? "";
+      const academicYear = session.academic_year ?? "";
+      const key = `${day}|${department}|${academicYear}`;
+      if (gridCache.current.has(key)) return gridCache.current.get(key);
+      const payload = await scheduleApi.slots({ date: day, department, academic_year: academicYear });
+      const slots = payload?.slots || [];
+      gridCache.current.set(key, slots);
+      return slots;
+    },
+    [departmentByProgram],
+  );
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -232,6 +255,18 @@ export default function TimetablePage({ profile }) {
       buttons.push(
         <button key="attendance" type="button" className="btn-primary btn-small" onClick={() => setDialog({ type: "attendance", session })}>
           Faire l'appel
+        </button>,
+      );
+    }
+    if (isTeacher && own && session.status === "PUBLISHED" && session.date >= todayIso()) {
+      buttons.push(
+        <button
+          key="absence"
+          type="button"
+          className="btn-secondary btn-small"
+          onClick={() => setDialog({ type: "absence", session, reason: "" })}
+        >
+          Declarer une absence
         </button>,
       );
     }
@@ -460,6 +495,7 @@ export default function TimetablePage({ profile }) {
           week={week}
           renderActions={renderActions}
           onDropMove={isAdmin ? handleDrop : undefined}
+          loadGrid={isAdmin ? loadGrid : undefined}
           pending={pendingMove}
           busy={moving}
         />
@@ -491,6 +527,7 @@ export default function TimetablePage({ profile }) {
           <MoveDialog
             session={dialog.session}
             initialTarget={dialog.target}
+            loadGrid={loadGrid}
             onPending={setPendingMove}
             onMoved={moved}
             onCancel={() => setDialog(null)}
@@ -540,6 +577,34 @@ export default function TimetablePage({ profile }) {
           </form>
         </Modal>
       ) : null}
+      {dialog?.type === "absence" ? (
+        <Modal title="Declarer une absence" onClose={() => setDialog(null)}>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              run(
+                () => scheduleApi.declareAbsence(dialog.session.id, dialog.reason),
+                "Absence declaree : N1 est notifie et statuera sur la seance.",
+              );
+            }}
+          >
+            <SessionCard session={dialog.session} />
+            <label className="field">
+              Motif (obligatoire)
+              <input
+                value={dialog.reason}
+                onChange={(event) => setDialog({ ...dialog, reason: event.target.value })}
+                required
+                maxLength={255}
+              />
+            </label>
+            <button type="submit" className="btn-primary self-start">
+              Declarer
+            </button>
+          </form>
+        </Modal>
+      ) : null}
     </section>
   );
 }
@@ -564,7 +629,7 @@ function SemesterView({ data, renderActions }) {
           <div key={week.week_start} className="card">
             <h3 className="text-sm font-semibold">Semaine du {formatDate(week.week_start)}</h3>
             <div className="table-scroll mt-2">
-              <table className="data-table">
+              <table className="data-table timetable-table">
                 <thead>
                   <tr>
                     <th>Jour</th>

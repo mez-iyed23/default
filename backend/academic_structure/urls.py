@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     AcademicYearViewSet,
+    DebtEnrollmentViewSet,
     DepartmentViewSet,
     FacultyViewSet,
     ModuleViewSet,
@@ -27,5 +28,6 @@ router.register("teaching-units", TeachingUnitViewSet, basename="teaching-unit")
 router.register("modules", ModuleViewSet, basename="module")
 router.register("enrollments", StudentEnrollmentViewSet, basename="enrollment")
 router.register("teaching-assignments", TeachingAssignmentViewSet, basename="teaching-assignment")
+router.register("debt-enrollments", DebtEnrollmentViewSet, basename="debt-enrollment")
 
 urlpatterns = [path("", include(router.urls))]

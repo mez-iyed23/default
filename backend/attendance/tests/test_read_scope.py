@@ -63,9 +63,9 @@ class ReadScopeTests(BaseAttendanceTest):
         self.other_n2 = self.make_user("N2FSE", "N2", "Fac FSE", faculty=self.other_faculty)
         self.n3 = self.make_user("N3REC", "N3", "Rectorat")
 
-        # Deux absences dans le perimetre B : compteur + alerte de seuil.
+        # Six absences dans le perimetre B : compteur + alertes de seuil (RG-12).
         self.other_session_ids = []
-        for index in range(2):
+        for index in range(6):
             session_id = self.open_session(
                 user=self.other_teacher,
                 module=self.other_module.pk,
@@ -95,8 +95,8 @@ class ReadScopeTests(BaseAttendanceTest):
         assert case.status_code == 201, case.data
         self.other_case_id = case.data["id"]
 
-        # --- Perimetre A : deux absences du groupe de base (module ALGO / GL).
-        self.absences_for(self.student1, 2)
+        # --- Perimetre A : six absences du groupe de base (module ALGO / GL).
+        self.absences_for(self.student1, 6)
         record_a = self.records_of(self.student1)[0]
         justification_a = self.submit_justification(record_a.pk, user=self.student1)
         assert justification_a.status_code == 201, justification_a.data

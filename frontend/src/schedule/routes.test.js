@@ -10,14 +10,43 @@ test("every M1 page is reachable under /emploi-du-temps with unique paths", () =
   const all = SCHEDULE_ROUTES.map((route) => route.to);
   assert.equal(new Set(all).size, all.length);
   assert.ok(all.every((path) => path.startsWith("/emploi-du-temps")));
-  assert.deepEqual(all, ["/emploi-du-temps", "/emploi-du-temps/planification", "/emploi-du-temps/salles"]);
+  assert.deepEqual(all, [
+    "/emploi-du-temps",
+    "/emploi-du-temps/planification",
+    "/emploi-du-temps/examens",
+    "/emploi-du-temps/salles",
+    "/emploi-du-temps/absences",
+    "/emploi-du-temps/rapports",
+    "/emploi-du-temps/parametres",
+    "/emploi-du-temps/dettes",
+  ]);
 });
 
 test("routes follow the server rules for each role", () => {
-  assert.deepEqual(paths("A1"), ["/emploi-du-temps"]);
-  assert.deepEqual(paths("A2"), ["/emploi-du-temps", "/emploi-du-temps/salles"]);
-  for (const role of ["N1", "N2", "N3"]) assert.equal(paths(role).length, 3, role);
-  assert.deepEqual(paths("A3"), []); // M1 repond 403 a A3 : aucune page proposee
+  assert.deepEqual(paths("A1"), [
+    "/emploi-du-temps",
+    "/emploi-du-temps/examens",
+    "/emploi-du-temps/dettes",
+  ]);
+  assert.deepEqual(paths("A2"), [
+    "/emploi-du-temps",
+    "/emploi-du-temps/examens",
+    "/emploi-du-temps/salles",
+    "/emploi-du-temps/absences",
+  ]);
+  for (const role of ["N1", "N2", "N3"]) {
+    assert.deepEqual(paths(role), [
+      "/emploi-du-temps",
+      "/emploi-du-temps/planification",
+      "/emploi-du-temps/examens",
+      "/emploi-du-temps/salles",
+      "/emploi-du-temps/absences",
+      "/emploi-du-temps/rapports",
+      "/emploi-du-temps/parametres",
+    ]);
+  }
+  // A3 (support ATS) : lecture seule de l'EDT et des EMD (CDC §3, matrice RBAC).
+  assert.deepEqual(paths("A3"), ["/emploi-du-temps", "/emploi-du-temps/examens"]);
   assert.deepEqual(paths(null), []);
 });
 

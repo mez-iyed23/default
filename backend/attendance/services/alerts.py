@@ -1,9 +1,13 @@
-"""M5 - Alertes de seuil d'absences.
+"""M5 - Alertes de seuil d'absences (RG-11 / RG-12).
 
-Seuils par defaut du projet (configurables via settings.ATTENDANCE_THRESHOLDS) :
-  * 2 absences non justifiees  -> avertissement a l'etudiant ;
-  * 3 absences non justifiees  -> alerte etudiant + departement/faculte ;
-  * 5 absences justifiees      -> alerte departement/faculte.
+Seuils par defaut du CDC, reglables par module par N1 (``ModuleAbsencePolicy``)
+et globalement via ``settings.ATTENDANCE_THRESHOLDS`` :
+  * 5e absence non justifiee **comptee** -> avertissement a l'etudiant ;
+  * au-dela (6e)                         -> alerte etudiant + departement/faculte ;
+  * 5 absences justifiees                -> alerte departement/faculte.
+
+Les absences en CM et les modules non comptabilises n'alimentent pas le seuil
+(``AbsenceCounter.counted_unjustified_count``).
 
 Chaque alerte a une cle de deduplication : un meme seuil ne declenche
 qu'une seule alerte par etudiant et par module. Les destinataires
@@ -23,19 +27,20 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
-from ..constants import AlertAudience, AlertLevel, AlertReviewStatus
+from ..constants import DEFAULT_ABSENCE_THRESHOLD, AlertAudience, AlertLevel, AlertReviewStatus
 from ..models import AbsenceCounter, AttendanceAlert
 from ..notifications import notify, notify_many
 from ..permissions import REVIEW_ROLES, has_scoped_role
 from .audit import log
+from .policy import policy_for
 
 DEFAULT_THRESHOLDS = {
-    "UNJUSTIFIED_WARNING": 2,
-    "UNJUSTIFIED_ALERT": 3,
+    "UNJUSTIFIED_WARNING": DEFAULT_ABSENCE_THRESHOLD,
+    "UNJUSTIFIED_ALERT": DEFAULT_ABSENCE_THRESHOLD + 1,
     "JUSTIFIED_ALERT": 5,
-    "MAX_UNJUSTIFIED": 3,
+    "MAX_UNJUSTIFIED": DEFAULT_ABSENCE_THRESHOLD + 1,
     "MAX_JUSTIFIED": 5,
-    "MAX_ABSENCES": 3,
+    "MAX_ABSENCES": DEFAULT_ABSENCE_THRESHOLD + 1,
 }
 
 
@@ -145,36 +150,50 @@ def _alert(
 
 
 def evaluate(counter: AbsenceCounter) -> list[AttendanceAlert]:
-    """Cree les alertes dont le seuil est atteint (sans doublon)."""
+    """Cree les alertes dont le seuil est atteint (sans doublon).
+
+    RG-12 : avertissement a la Nieme absence comptee, alerte au-dela. Le seuil
+    vient du reglage N1 du module ; ``UNJUSTIFIED_ALERT`` ne peut etre force
+    globalement que via ``settings.ATTENDANCE_THRESHOLDS``.
+    """
     limits = thresholds()
     created: list[AttendanceAlert] = []
 
-    warning = limits["UNJUSTIFIED_WARNING"]
-    alert_level = limits["UNJUSTIFIED_ALERT"]
+    policy = policy_for(counter.module_id)
+    if not policy.counts_toward_threshold:
+        return created
+
+    counted = counter.counted_unjustified_count
+    warning = policy.threshold
+    configured = getattr(settings, "ATTENDANCE_THRESHOLDS", None) or {}
+    if isinstance(configured, dict) and "UNJUSTIFIED_ALERT" in configured:
+        alert_level = limits["UNJUSTIFIED_ALERT"]
+    else:
+        alert_level = warning + 1
     justified_level = limits["JUSTIFIED_ALERT"]
 
-    if counter.unjustified_count >= warning:
+    if counted >= warning:
         item = _alert(
             counter,
             level=AlertLevel.UNJUSTIFIED_WARNING,
             audience=AlertAudience.STUDENT,
-            count=counter.unjustified_count,
+            count=counted,
             threshold=warning,
-            max_value=limits["MAX_UNJUSTIFIED"],
+            max_value=alert_level,
             kind="unjustified",
         )
         if item:
             created.append(item)
 
-    if counter.unjustified_count >= alert_level:
+    if counted > warning and counted >= alert_level:
         for audience in (AlertAudience.STUDENT, AlertAudience.DEPARTMENT):
             item = _alert(
                 counter,
                 level=AlertLevel.UNJUSTIFIED_ALERT,
                 audience=audience,
-                count=counter.unjustified_count,
+                count=counted,
                 threshold=alert_level,
-                max_value=limits["MAX_UNJUSTIFIED"],
+                max_value=alert_level,
                 kind="unjustified",
             )
             if item:

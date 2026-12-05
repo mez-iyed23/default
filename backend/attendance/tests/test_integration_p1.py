@@ -116,7 +116,7 @@ class SharedContractTests(BaseAttendanceTest):
 
     def test_threshold_alert_reaches_real_n1_and_n2_grants(self):
         Notification.objects.all().delete()
-        self.absences_for(self.student1, 3)
+        self.absences_for(self.student1, 6)
 
         self.assertTrue(AttendanceAlert.objects.filter(student=self.student1).exists())
         recipients = set(Notification.objects.values_list("recipient_id", flat=True))

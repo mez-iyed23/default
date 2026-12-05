@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState, ErrorBanner } from "../../attendance/components/Feedback";
 import scheduleApi from "../services/api";
 import SessionForm from "../sessions/SessionForm";
+import CalendarPanel from "../calendar/CalendarPanel";
+import ConflictReportPanel from "../reports/ConflictReportPanel";
 import { formatDate, Notice, ScheduleStatus } from "../components/ScheduleUi";
 
 /**
@@ -9,8 +11,9 @@ import { formatDate, Notice, ScheduleStatus } from "../components/ScheduleUi";
  *
  * * creation de seances (unitaire ou hebdomadaire) avec controle des conflits ;
  * * etat de chaque semestre (brouillons, publiees, annulees, rattrapages) ;
- * * publication : N1 demande, N2/N3 valide ou rejette (circuit P1
- *   ``schedule_publication``) ; les seances publiees sont verrouillees.
+ * * publication : N1 publie directement son departement (CDC §3) ; le
+ *   circuit P1 a deux etapes (demande puis validation N2/N3) reste
+ *   disponible ; les seances publiees sont verrouillees.
  */
 export default function ScheduleAdminPage({ profile }) {
   const roles = useMemo(() => new Set(profile?.roles || []), [profile]);
@@ -85,6 +88,10 @@ export default function ScheduleAdminPage({ profile }) {
         )}
       </div>
 
+      <CalendarPanel canWrite={roles.size === 0 ? Boolean(profile?.user?.is_superuser) : true} />
+
+      <ConflictReportPanel />
+
       <div className="card flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Semestres de votre perimetre</h2>
         {loading ? (
@@ -132,12 +139,24 @@ export default function ScheduleAdminPage({ profile }) {
                             className="btn-primary btn-small"
                             onClick={() =>
                               run(
+                                () => scheduleApi.publishNow(row.id, comment[row.id] || ""),
+                                "Emploi du temps publie : les personnes concernees sont notifiees.",
+                              )
+                            }
+                          >
+                            Publier
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary btn-small"
+                            onClick={() =>
+                              run(
                                 () => scheduleApi.requestPublication(row.id, comment[row.id] || ""),
                                 "Demande de publication envoyee (validation N2/N3).",
                               )
                             }
                           >
-                            Demander la publication
+                            Demander une validation
                           </button>
                         </div>
                       ) : (

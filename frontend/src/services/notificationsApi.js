@@ -9,7 +9,8 @@
 import { MOCK_NOTIFICATIONS } from "../mocks/p2MockData";
 import { api } from "./api";
 
-const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
+/** `false` par défaut : une notification ne peut pas être simulée pendant la démo. */
+const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "false")
   .trim()
   .toLowerCase();
 const MODE_DEMO_AUTORISE = MODE_DEMO !== "false";

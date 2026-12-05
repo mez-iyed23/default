@@ -71,4 +71,10 @@ class RoomManagementTests(ScheduleTestCase):
         self.assertEqual(patched.status_code, 200)
         self.assertEqual(self.as_user(self.n2).post(f"{API}/rooms/", {**data, "capacity": 0}, format="json").status_code, 400)
         self.assertEqual(self.as_user(self.student1).get(f"{API}/rooms/").status_code, 200)
-        self.assertEqual(self.as_user(self.support).get(f"{API}/rooms/").status_code, 403)
+        # CDC §3, matrice RBAC : A3 (support ATS) a un acces lecture seule a
+        # l'attribution des salles (◎), comme a l'EDT (voir test_timetable.py).
+        self.assertEqual(self.as_user(self.support).get(f"{API}/rooms/").status_code, 200)
+        self.assertEqual(
+            self.as_user(self.support).post(f"{API}/rooms/", {**data, "code": "C304"}, format="json").status_code,
+            403,
+        )

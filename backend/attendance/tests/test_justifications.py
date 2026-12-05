@@ -55,15 +55,31 @@ class JustificationTests(BaseAttendanceTest):
         self.assertEqual(response.status_code, 400)
         self.assertIn("document", response.data["error"]["details"])
 
-    def test_deadline_is_three_days_after_absence(self):
+    def test_deadline_is_three_working_days_after_absence(self):
         late_session = self.absences_for(
-            self.student2, 1, session_date=date.today() - timedelta(days=5)
+            self.student2, 1, session_date=date.today() - timedelta(days=10)
         )
         record = self.records_of(self.student2)[0]
         response = self.submit_justification(record.pk, user=self.student2)
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Justification.objects.count(), 0)
         self.assertTrue(late_session)
+
+    def test_deadline_skips_friday_and_saturday(self):
+        """CDC M2 : 3 jours ouvres, semaine dimanche-jeudi (RG-01)."""
+        from attendance.services.justifications import add_working_days, deadline_for
+
+        # Jeudi 2026-01-01 -> ven 02 / sam 03 chomes -> dim 04, lun 05, mar 06.
+        thursday = date(2026, 1, 1)
+        self.assertEqual(thursday.weekday(), 3)
+        self.assertEqual(add_working_days(thursday, 3), date(2026, 1, 6))
+        # Dimanche 2026-01-04 -> lun 05, mar 06, mer 07.
+        self.assertEqual(add_working_days(date(2026, 1, 4), 3), date(2026, 1, 7))
+
+        session_id = self.absences_for(self.student2, 1, session_date=thursday)[0]
+        record = self.records_of(self.student2)[0]
+        self.assertEqual(deadline_for(record).date(), date(2026, 1, 6))
+        self.assertTrue(session_id)
 
     def test_student_cannot_justify_someone_else_absence(self):
         response = self.submit_justification(self.record.pk, user=self.student2)

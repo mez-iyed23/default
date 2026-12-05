@@ -24,18 +24,21 @@ from django.apps import apps
 from django.db import transaction
 from django.utils import timezone
 
-from academic_structure.models import TeachingAssignment
+from academic_structure.models import StudentEnrollment, TeachingAssignment
 from rest_framework.exceptions import ValidationError
 
 from core.exceptions import ConflictError, PermissionDeniedError
 
 from .. import events
+from ..calendar.services import overlaps_break, split_series, validate_day
 from ..conflict_detection.services import find_conflicts, lock_slots, raise_if_conflicts
 from ..constants import (
     ADMIN_ROLES,
+    ALLOWED_ROOM_KINDS,
     CORRECTION_ROLES,
     MAX_SERIES_WEEKS,
     PublicationStatus,
+    RoomKind,
     SessionStatus,
 )
 from ..models import Room, ScheduleSession, TimetablePublication
@@ -78,6 +81,15 @@ def validate_period(day, start, end, semester) -> None:
         raise ValidationError({"date": ["La date, l'heure de debut et l'heure de fin sont obligatoires."]})
     if end <= start:
         raise ValidationError({"end_time": ["L'heure de fin doit etre posterieure a l'heure de debut."]})
+    department_id = semester.program.department_id
+    academic_year_id = semester.academic_year_id
+    if overlaps_break(start, end, department_id, academic_year_id):
+        from ..department_settings.services import effective_break
+
+        break_start, break_end = effective_break(department_id, academic_year_id)
+        raise ValidationError(
+            {"start_time": [f"Le creneau chevauche la pause dejeuner ({break_start}-{break_end})."]}
+        )
     first = semester.start_date or semester.academic_year.start_date
     last = semester.end_date or semester.academic_year.end_date
     if (first and day < first) or (last and day > last):
@@ -101,8 +113,25 @@ def validate_teacher(teacher, module, academic_year) -> None:
         )
 
 
-def validate_room(room, days=()) -> Room:
-    """Salle active et hors maintenance a chaque date de ``days``.
+def expected_headcount(program, level, academic_year, group_label: str = "") -> int | None:
+    """Effectif attendu : promotion entiere pour un CM, inconnu pour un sous-groupe.
+
+    Les sous-groupes (G1, TP2...) ne sont pas des inscriptions P1 : sans
+    effectif fiable, la capacite n'est pas controlee pour eux (RG-07).
+    """
+    if group_label:
+        return None
+    return StudentEnrollment.objects.filter(
+        program=program,
+        level=level,
+        academic_year=academic_year,
+        status=StudentEnrollment.Status.ACTIVE,
+    ).count()
+
+
+def validate_room(room, days=(), *, program=None, session_type: str = "", headcount=None) -> Room:
+    """Salle active, hors maintenance, affectee au departement, de type et de
+    capacite compatibles (RG-05, RG-07).
 
     Dans une transaction, la ligne de la salle est relue sous verrou
     (``SELECT ... FOR UPDATE``) : une desactivation ou une mise en maintenance
@@ -113,6 +142,35 @@ def validate_room(room, days=()) -> Room:
         room = Room.objects.select_for_update().get(pk=room.pk)
     if not room.is_active:
         raise ValidationError({"room": ["Cette salle est desactivee."]})
+    if program is not None and not room.allows_department(program.department_id):
+        raise ValidationError(
+            {
+                "room": [
+                    f"La salle {room.code} est affectee au departement {room.department.code} : "
+                    "elle n'est pas utilisable par ce parcours (RG-05)."
+                ]
+            }
+        )
+    allowed = ALLOWED_ROOM_KINDS.get(session_type)
+    if allowed and room.kind not in allowed:
+        labels = ", ".join(str(RoomKind(kind).label) for kind in allowed)
+        raise ValidationError(
+            {
+                "room": [
+                    f"Une seance {session_type} exige une salle de type : {labels} "
+                    f"(la salle {room.code} est de type {room.get_kind_display()})."
+                ]
+            }
+        )
+    if headcount is not None and headcount > room.capacity:
+        raise ValidationError(
+            {
+                "room": [
+                    f"La salle {room.code} a {room.capacity} places pour {headcount} etudiants inscrits : "
+                    "capacite insuffisante (RG-07)."
+                ]
+            }
+        )
     blocked = sorted({day for day in days if day is not None and room.under_maintenance(day)})
     if blocked:
         until = f" jusqu'au {room.maintenance_end:%d/%m/%Y}" if room.maintenance_end else ""
@@ -214,12 +272,30 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
             raise ValidationError(
                 {"repeat_until": [f"Une serie est limitee a {MAX_SERIES_WEEKS} semaines."]}
             )
+    skipped_days: list = []
+    if len(days) > 1:
+        # CDC M1 : une serie saute les week-ends et les periodes bloquantes.
+        days, skipped_days = split_series(days, context["academic_year"])
+        if not days:
+            raise ValidationError(
+                {"date": ["Toutes les dates de la serie sont bloquees par le calendrier academique."]}
+            )
+    else:
+        validate_day(days[0], context["academic_year"])
     for day in days:
         validate_period(day, data["start_time"], data["end_time"], context["semester"])
 
     series_id = uuid.uuid4() if len(days) > 1 else None
     with transaction.atomic():
-        validate_room(data["room"], days)  # serie : tout ou rien
+        validate_room(
+            data["room"],
+            days,  # serie : tout ou rien
+            program=context["program"],
+            session_type=data["session_type"],
+            headcount=expected_headcount(
+                context["program"], context["level"], context["academic_year"], data.get("group_label", "")
+            ),
+        )
         occurrences = [{**base, "date": day} for day in days]
         lock_slots(slot_of(item) for item in occurrences)
         conflicts = []
@@ -244,6 +320,7 @@ def create_sessions(*, actor, data: dict, request=None) -> list[ScheduleSession]
                 after=events.session_snapshot(session),
                 request=request,
                 series_id=str(series_id) if series_id else "",
+                skipped_dates=[day.isoformat() for day in skipped_days],
             )
     return created
 
@@ -281,8 +358,22 @@ def update_session(*, actor, session: ScheduleSession, data: dict, reason: str =
             ensure_program_admin(actor, context["program"])
         validate_teacher(values["teacher"], values["module"], context["academic_year"])
         validate_period(values["date"], values["start_time"], values["end_time"], context["semester"])
-        if values["room"].pk != session.room_id or values["date"] != session.date:
-            validate_room(values["room"], [values["date"]])
+        validate_day(values["date"], context["academic_year"])
+        if (
+            values["room"].pk != session.room_id
+            or values["date"] != session.date
+            or values["session_type"] != session.session_type
+            or values["group_label"] != session.group_label
+        ):
+            validate_room(
+                values["room"],
+                [values["date"]],
+                program=context["program"],
+                session_type=values["session_type"],
+                headcount=expected_headcount(
+                    context["program"], context["level"], context["academic_year"], values["group_label"]
+                ),
+            )
 
         moved = any(getattr(session, field) != values[field] for field in PLACEMENT_FIELDS)
         if moved and attendance_sheet_exists(session):

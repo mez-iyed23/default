@@ -17,6 +17,14 @@ MARGIN_TOP = 56.0
 MARGIN_BOTTOM = 52.0
 
 
+class Preformatted(str):
+    """Ligne a chasse fixe (Courier) dont les espaces sont conserves.
+
+    Sert aux grilles (emplois du temps) : une ligne ``str`` ordinaire est
+    rendue en Helvetica et ses espaces multiples sont fusionnes.
+    """
+
+
 def _escape(text: str) -> str:
     return text.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)")
 
@@ -84,6 +92,20 @@ class PDFDocument:
             )
             self._y -= height
 
+    def add_mono(self, text: str, *, size: int = 8, gap: int = 2) -> None:
+        """Texte a chasse fixe, espaces conserves, coupe a la largeur utile."""
+        chars = max(20, int(self._text_width / (size * 0.6)))
+        text = _latin(text).rstrip()
+        chunks = [text[index:index + chars] for index in range(0, len(text), chars)] or [""]
+        for chunk in chunks:
+            height = size + gap
+            self._ensure_space(height)
+            self._ops.append(
+                f"BT /F3 {size} Tf 1 0 0 1 {MARGIN_LEFT:.2f} {self._y:.2f} Tm "
+                f"({_escape(chunk)}) Tj ET"
+            )
+            self._y -= height
+
     def add_rule(self) -> None:
         self._ensure_space(12)
         self._ops.append(
@@ -121,6 +143,7 @@ class PDFDocument:
         count = len(pages)
         font_id = 3 + 2 * count
         bold_id = font_id + 1
+        mono_id = font_id + 2
         kids = " ".join(f"{3 + 2 * index} 0 R" for index in range(count))
         objects = [
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -131,7 +154,7 @@ class PDFDocument:
             payload = content.encode("latin-1")
             objects.append(
                 f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PAGE_WIDTH:.0f} {PAGE_HEIGHT:.0f}] "
-                f"/Resources << /Font << /F1 {font_id} 0 R /F2 {bold_id} 0 R >> >> "
+                f"/Resources << /Font << /F1 {font_id} 0 R /F2 {bold_id} 0 R /F3 {mono_id} 0 R >> >> "
                 f"/Contents {4 + 2 * index} 0 R >>"
             )
             objects.append(
@@ -142,6 +165,9 @@ class PDFDocument:
         )
         objects.append(
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+        )
+        objects.append(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"
         )
         return _assemble(objects)
 
@@ -168,7 +194,9 @@ def build(title: str, lines: Sequence[str], *, qr_data: str | None = None) -> by
     document = PDFDocument(title)
     document.add_title(title)
     for line in lines:
-        if line == "-":
+        if isinstance(line, Preformatted):
+            document.add_mono(line)
+        elif line == "-":
             document.add_rule()
         elif line == "":
             document.add_space(6)

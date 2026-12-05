@@ -130,7 +130,7 @@ class ReportTests(BaseAttendanceTest):
         self.assertIn(b"Rapport de presence", response.content)
 
     def test_report_includes_alerts_and_decisions(self):
-        self.absences_for(self.student3, 2)
+        self.absences_for(self.student3, 5)
         response = self.report(student_id=self.student3.pk)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["alerts"])

@@ -28,11 +28,15 @@ class TimetableTests(ScheduleTestCase):
 
     def test_weekly_view_is_grouped_by_day_and_ordered(self):
         week = self.week(self.n1, date=(self.monday + timedelta(days=3)).isoformat())
-        self.assertEqual(week["week_start"], self.monday.isoformat())
-        self.assertEqual(len(week["days"]), 7)
-        monday_ids = [item["id"] for item in week["days"][0]["sessions"]]
+        sunday = self.monday - timedelta(days=1)
+        self.assertEqual(week["week_start"], sunday.isoformat())
+        self.assertEqual(week["week_end"], (sunday + timedelta(days=4)).isoformat())
+        self.assertEqual(len(week["days"]), 5)  # dimanche -> jeudi (CDC M1)
+        self.assertEqual([day["weekday"] for day in week["days"]], [7, 1, 2, 3, 4])
+        self.assertEqual(week["days"][0]["sessions"], [])  # dimanche libre
+        monday_ids = [item["id"] for item in week["days"][1]["sessions"]]
         self.assertEqual(monday_ids[-1], self.s_late)  # 14:00 apres les seances de 08:00
-        self.assertEqual([item["id"] for item in week["days"][1]["sessions"]], [self.s_tue])
+        self.assertEqual([item["id"] for item in week["days"][2]["sessions"]], [self.s_tue])
         self.assertNotIn(self.s_next_week, self.ids(week))
 
     def test_semester_view_groups_by_week(self):
@@ -83,7 +87,10 @@ class TimetableTests(ScheduleTestCase):
         first = next(row for row in overview.data["results"] if row["id"] == self.semester.pk)
         self.assertEqual(first["drafts"], 4)
         self.assertEqual(self.as_user(self.student1).get(f"{API}/timetable/overview/").status_code, 403)
-        self.assertEqual(self.as_user(self.support).get(f"{API}/timetable/week/").status_code, 403)
+        # CDC §3 : A3 (support ATS) a un acces lecture seule a l'EDT (matrice
+        # RBAC : Emploi du temps et EMD = ◎ pour A3), sans perimetre restreint.
+        self.assertEqual(self.as_user(self.support).get(f"{API}/timetable/week/").status_code, 200)
+        self.assertEqual(self.as_user(self.support).get(f"{API}/timetable/overview/").status_code, 403)
 
     def test_list_endpoint_is_paginated_and_filterable_by_dates(self):
         response = self.as_user(self.n1).get(
@@ -142,7 +149,9 @@ class TimetableIcsTests(ScheduleTestCase):
         self.assertIn(f"UID:session-{self.l2}@", body)
 
     def test_export_access_control(self):
-        self.ics(self.support, expect=403)
+        # A3 lit l'EDT (voir test_administrative_scope) : l'export .ics, une
+        # autre vue des memes seances diffusees, lui est donc ouvert aussi.
+        self.ics(self.support, expect=200)
         self.client.force_authenticate(None)
         self.assertIn(self.client.get(f"{API}/timetable/ics/").status_code, (401, 403))
         self.ics(self.n1, expect=400, date_from="pas-une-date")

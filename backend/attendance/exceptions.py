@@ -14,6 +14,16 @@ class SessionClosed(APIException):
     default_code = "SESSION_CLOSED"
 
 
+class AttendanceWindowClosed(APIException):
+    """RG-09 : hors de la fenetre [debut de seance, debut + 15 minutes]."""
+
+    status_code = 409
+    default_detail = (
+        "Le pointage n'est autorise que du debut de la seance a 15 minutes apres."
+    )
+    default_code = "ATTENDANCE_WINDOW_CLOSED"
+
+
 class InvalidQrToken(APIException):
     status_code = 400
     default_detail = "QR code invalide ou expire."

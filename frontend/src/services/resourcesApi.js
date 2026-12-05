@@ -9,10 +9,11 @@
  *                 Q&R, statistiques) restent utilisables et persistent le temps de
  *                 la session.
  *
- * `VITE_DEMO_MODE=true` (défaut) est un aperçu **hors ligne** : aucun appel réseau
- * n'est tenté, donc pas de requêtes en échec dans la console. `false` travaille
- * uniquement contre l'API ; toute autre valeur (`auto`) tente l'API puis bascule
- * sur la démo si le backend est injoignable ou la route absente.
+ * `VITE_DEMO_MODE=false` (défaut) travaille uniquement contre l'API : aucune
+ * erreur n'est masquée par les données locales, ce qui est requis pour la
+ * démonstration officielle. `true` est un aperçu **hors ligne** (aucun appel
+ * réseau) ; `auto` tente l'API puis bascule sur la démo si le backend est
+ * injoignable ou la route absente.
  *
  * Les routes appelées sont exactement celles exposées par le backend M3 :
  *   - `GET /resources/<id>/stats/` (statistiques, A2/staff)
@@ -28,7 +29,7 @@
 
 import { ApiError, AUTH_MODE, api, getToken } from "./api";
 
-const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
+const MODE_DEMO = String(import.meta.env.VITE_DEMO_MODE ?? "false")
   .trim()
   .toLowerCase();
 

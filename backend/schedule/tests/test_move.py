@@ -13,7 +13,7 @@ from notifications.models import Notification
 from schedule.models import ScheduleSession
 
 from .base import API, ScheduleTestCase
-from .test_integration import ATTENDANCE, p3_payload
+from .test_integration import p3_open
 
 
 class SessionMoveTests(ScheduleTestCase):
@@ -93,9 +93,10 @@ class SessionMoveTests(ScheduleTestCase):
         self.assertEqual(self.week_item(self.n1, self.draft)["can_move"],
                          {"allowed": True, "requires_reason": False, "reason": ""})
         self.publish_all()
+        # CDC §3 : N1 publie et corrige son EDT (motif obligatoire).
         n1_view = self.week_item(self.n1, self.draft)["can_move"]
-        self.assertFalse(n1_view["allowed"])
-        self.assertIn("N2/N3", n1_view["reason"])
+        self.assertTrue(n1_view["allowed"])
+        self.assertTrue(n1_view["requires_reason"])
         self.assertEqual(self.week_item(self.n2, self.draft)["can_move"],
                          {"allowed": True, "requires_reason": True, "reason": ""})
         for reader in (self.teacher, self.student1):
@@ -109,14 +110,18 @@ class SessionMoveTests(ScheduleTestCase):
         self.move(self.n1, self.draft, 409, start_time="10:00", end_time="11:30")
 
     # ------------------------------------------------------------------ publiee
-    def test_published_session_requires_an_n2_correction_with_reason(self):
+    def test_published_session_correction_requires_a_reason(self):
         self.publish_all()
-        self.move(self.n1, self.draft, 403, start_time="10:00", end_time="11:30")
-        self.move(self.n2, self.draft, 400, start_time="10:00", end_time="11:30")
+        # Motif obligatoire, y compris pour N1 (sa portee reste son departement).
+        self.move(self.n1, self.draft, 400, start_time="10:00", end_time="11:30")
         before = Notification.objects.filter(recipient=self.student1).count()
-        self.move(self.n2, self.draft, 200, start_time="10:00", end_time="11:30", change_reason="Salle indisponible")
+        self.move(self.n1, self.draft, 200, start_time="10:00", end_time="11:30",
+                  change_reason="Salle indisponible")
         self.assertGreater(Notification.objects.filter(recipient=self.student1).count(), before)
         self.assertEqual(ScheduleSession.objects.get(pk=self.draft).status, "PUBLISHED")
+        # N2 conserve le droit de correction motivee sur son perimetre.
+        self.move(self.n2, self.draft, 200, start_time="14:00", end_time="15:30",
+                  change_reason="Reorganisation de la semaine")
 
     def test_cancelled_session_cannot_be_moved(self):
         self.publish_all()
@@ -128,7 +133,7 @@ class SessionMoveTests(ScheduleTestCase):
     def test_published_session_with_attendance_sheet_cannot_be_moved(self):
         self.publish_all()
         session = self.as_user(self.teacher).get(f"{API}/sessions/{self.draft}/").data
-        self.assertEqual(self.as_user(self.teacher).post(f"{ATTENDANCE}/sessions/", p3_payload(session), format="json").status_code, 201)
+        self.assertEqual(p3_open(self.as_user(self.teacher), session).status_code, 201)
         item = self.week_item(self.n2, self.draft)
         self.assertTrue(item["has_attendance_sheet"])
         self.assertFalse(item["can_move"]["allowed"])
@@ -138,7 +143,7 @@ class SessionMoveTests(ScheduleTestCase):
 
     def test_draft_linked_to_an_attendance_sheet_cannot_be_moved(self):
         session = self.as_user(self.n1).get(f"{API}/sessions/{self.draft}/").data
-        response = self.as_user(self.teacher).post(f"{ATTENDANCE}/sessions/", p3_payload(session), format="json")
+        response = p3_open(self.as_user(self.teacher), session)
         self.assertEqual(response.status_code, 201, response.data)
         self.assertFalse(self.week_item(self.n1, self.draft)["can_move"]["allowed"])
         self.move(self.n1, self.draft, 409, start_time="10:00", end_time="11:30")

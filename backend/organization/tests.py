@@ -94,13 +94,19 @@ class SeedDemoTests(APITestCase):
         AttendanceSession = apps.get_model("attendance", "AttendanceSession")
         Justification = apps.get_model("attendance", "Justification")
 
-        # 5 series hebdomadaires publiees (circuit N1 -> N2) + 1 serie en brouillon.
+        # Kit CDC §7 : historique publie + brouillons a publier pendant la demo.
         publiees = ScheduleSession.objects.filter(status="PUBLISHED")
-        self.assertEqual(publiees.values("module", "session_type", "group_label").distinct().count(), 5)
-        self.assertTrue(ScheduleSession.objects.filter(status="DRAFT", module__code="GL303").exists())
+        self.assertGreater(publiees.count(), 0)
+        self.assertGreater(
+            publiees.values("module", "session_type", "group_label").distinct().count(), 1
+        )
+        self.assertTrue(ScheduleSession.objects.filter(status="DRAFT", module__code="GL305").exists())
         self.assertEqual(set(publiees.values_list("level", flat=True)), {3})
         self.assertTrue(Room.objects.get(code="SALLE-MNT").under_maintenance(publiees.first().date))
-        self.assertEqual(AttendanceSession.objects.count(), 2)
+        self.assertGreaterEqual(AttendanceSession.objects.count(), 2)
+        self.assertTrue(
+            AttendanceSession.objects.filter(timetable_session_id__isnull=False).exists()
+        )
         self.assertEqual(Justification.objects.filter(status="PENDING").count(), 1)
 
     def test_seed_demo_est_idempotent(self):

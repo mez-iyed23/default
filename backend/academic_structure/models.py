@@ -23,6 +23,7 @@ from core.models import TimeStampedModel
 
 __all__ = [
     "AcademicYear",
+    "DebtEnrollment",
     "Department",
     "Faculty",
     "Module",
@@ -329,6 +330,69 @@ class StudentEnrollment(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.student.matricule} — {self.program.code} ({self.academic_year.label})"
+
+
+class DebtEnrollment(TimeStampedModel):
+    """CDC M2 / RG-21 : etudiant en dette inscrit a un module.
+
+    L'etudiant conserve son groupe d'origine (parcours + niveau figes ici) et
+    suit le module en dette : il figure au roster de ce module sans changer de
+    cohorte. L'unicite empeche une double inscription au meme module.
+    """
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="debt_enrollments",
+        verbose_name="étudiant",
+    )
+    module = models.ForeignKey(
+        Module, on_delete=models.CASCADE, related_name="debt_enrollments", verbose_name="module en dette"
+    )
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.CASCADE,
+        related_name="debt_enrollments",
+        verbose_name="année académique",
+    )
+    original_program = models.ForeignKey(
+        Program, on_delete=models.PROTECT, related_name="debt_origin", verbose_name="parcours d'origine"
+    )
+    original_level = models.PositiveSmallIntegerField("niveau d'origine", default=1)
+    #: RG-21 : sous-groupe TD/TP de la cohorte d'origine de l'etudiant (celui
+    #: dans lequel il suit normalement ses seances, hors la dette). Vide =
+    #: inconnu ou toute la promotion : le chevauchement se detecte alors sans
+    #: filtrer par groupe (comportement degrade, pas une erreur).
+    original_group_label = models.CharField(
+        "groupe d'origine", max_length=20, blank=True, default=""
+    )
+    #: RG-21 : « groupe de la dette » (entite CDC) : le sous-groupe TD/TP que
+    #: l'etudiant suit pour ce module. Vide = toute la promotion (CM
+    #: uniquement, ou dette sans TD/TP) : aucune ambiguite de groupe.
+    group_label = models.CharField("groupe de la dette", max_length=20, blank=True, default="")
+    notes = models.CharField("remarques", max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="créé par",
+    )
+
+    class Meta:
+        verbose_name = "inscription en dette"
+        verbose_name_plural = "inscriptions en dette"
+        ordering = ["academic_year__label", "module__code", "student__last_name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "module", "academic_year"],
+                name="uniq_debt_per_student_module_year",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.student.matricule} — dette {self.module.code} ({self.academic_year.label})"
 
 
 class TeachingAssignment(TimeStampedModel):

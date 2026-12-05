@@ -36,6 +36,7 @@ from .constants import (
     JUSTIFICATION_STATUS_CHOICES,
     PROGRES_SYNC_STATUS_CHOICES,
     SESSION_STATUS_CHOICES,
+    SESSION_TYPE_CHOICES,
     AbsenceState,
     AlertReviewStatus,
     AttendanceMethod,
@@ -98,6 +99,15 @@ class AttendanceSession(models.Model):
         blank=True,
         db_index=True,
         help_text="Identifiant de la seance dans l'emploi du temps (P2), si disponible.",
+    )
+    session_type = models.CharField(
+        "type de seance",
+        max_length=4,
+        choices=SESSION_TYPE_CHOICES,
+        blank=True,
+        default="",
+        help_text="CM / TD / TP ; deduit de la seance M1 liee. RG-11 : les CM ne "
+        "comptent pas par defaut dans le seuil d'absences.",
     )
     teacher = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -332,6 +342,12 @@ class AbsenceCounter(models.Model):
     absent_count = models.PositiveIntegerField(default=0)
     justified_count = models.PositiveIntegerField(default=0)
     unjustified_count = models.PositiveIntegerField(default=0)
+    counted_unjustified_count = models.PositiveIntegerField(
+        "absences non justifiees comptees",
+        default=0,
+        help_text="RG-11/RG-12 : absences non justifiees retenues pour le seuil "
+        "(module comptabilise, CM exclus sauf configuration N1).",
+    )
     pending_count = models.PositiveIntegerField(default=0)
     attendance_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     absence_rate = models.DecimalField(
@@ -508,3 +524,63 @@ class ProgresSync(models.Model):
 
     def __str__(self) -> str:
         return f"{self.idempotency_key} ({self.status})"
+
+
+class ModuleAbsencePolicy(models.Model):
+    """RG-11 : reglage N1 du comptage des absences, par module.
+
+    Absente = reglage par defaut (module comptabilise, CM non comptes, seuil 5).
+    Une ligne n'est creee que lorsque N1 modifie explicitement le reglage.
+    """
+
+    module = models.OneToOneField(
+        "academic_structure.Module",
+        on_delete=models.CASCADE,
+        related_name="absence_policy",
+        verbose_name="module",
+    )
+    counts_toward_threshold = models.BooleanField(
+        "compte dans le seuil",
+        default=True,
+        help_text="Si faux, les absences de ce module n'alimentent jamais le seuil.",
+    )
+    cm_counted = models.BooleanField(
+        "absences en CM comptees",
+        default=False,
+        help_text="RG-11 : par defaut les absences en cours magistral ne comptent pas.",
+    )
+    threshold = models.PositiveSmallIntegerField(
+        "seuil d'absences",
+        default=5,
+        help_text="RG-12 : avertissement a la Nieme absence comptee, alerte au-dela.",
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="modifie par",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "reglage de comptage des absences"
+        verbose_name_plural = "reglages de comptage des absences"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(threshold__gte=1), name="absence_policy_threshold_positive"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Reglage absences {self.module_id} (seuil {self.threshold})"
+
+    def counts(self, session_type: str) -> bool:
+        """Vrai si une absence de ce type de seance alimente le seuil."""
+        if not self.counts_toward_threshold:
+            return False
+        if session_type == "CM" and not self.cm_counted:
+            return False
+        return True

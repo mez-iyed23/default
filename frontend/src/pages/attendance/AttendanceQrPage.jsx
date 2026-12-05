@@ -36,16 +36,25 @@ export default function AttendanceQrPage() {
     };
   }, []);
 
+  // RG-10 : le jeton tourne toutes les 20 s. On rafraichit exactement a la
+  // fin de la fenetre courante (expires_in) plutot qu'a intervalle fixe.
   useEffect(() => {
     if (!sessionId || !qr) return undefined;
-    const minuterie = window.setInterval(async () => {
+    let annule = false;
+    const rotation = Number(qr.rotation_seconds) > 0 ? Number(qr.rotation_seconds) : 20;
+    const attente = Math.max(1, Number(qr.expires_in) || rotation);
+    const minuterie = window.setTimeout(async () => {
       try {
-        setQr(await etatQr(sessionId));
+        const suivant = await etatQr(sessionId);
+        if (!annule) setQr(suivant);
       } catch {
         /* QR fermé : le prochain démarrage le rouvrira. */
       }
-    }, 5000);
-    return () => window.clearInterval(minuterie);
+    }, attente * 1000);
+    return () => {
+      annule = true;
+      window.clearTimeout(minuterie);
+    };
   }, [sessionId, qr]);
 
   async function demarrer() {
@@ -73,7 +82,7 @@ export default function AttendanceQrPage() {
       <PageHeader
         eyebrow="M2 · Présences"
         title="Générer un QR de pointage"
-        description="Le jeton tourne toutes les quelques secondes : un QR photographié hors séance devient inutilisable."
+        description="Le jeton tourne toutes les 20 secondes : un QR photographié hors séance devient inutilisable."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {sessions.length > 1 ? (
@@ -162,7 +171,7 @@ export default function AttendanceQrPage() {
             hors séance est rejeté côté serveur.
           </Alert>
           <ul className="mt-4 space-y-2 text-sm text-slate-600">
-            <li>• Jeton à rotation courte.</li>
+            <li>• Jeton à rotation de 20 secondes.</li>
             <li>• Un seul pointage par étudiant et par séance.</li>
             <li>• Les absents restent modifiables manuellement.</li>
           </ul>

@@ -32,6 +32,8 @@ urlpatterns = [
     path("api/v1/", include("forum.urls")),
     # M1 — emploi du temps (systeme unique)
     path("api/v1/schedule/", include("schedule.urls")),
+    # M0 — fiches de voeux et affectation des charges
+    path("api/v1/charges/", include("charges.urls")),
     # M2 — presences (chemin canonique + alias historique du frontend)
     path("api/v1/presences/", include("attendance.urls")),
     path(

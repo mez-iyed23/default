@@ -1,0 +1,1 @@
+"""CDC M1 : calendrier academique et grille horaire officielle."""

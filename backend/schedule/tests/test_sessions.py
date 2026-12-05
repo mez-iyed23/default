@@ -93,7 +93,7 @@ class SessionPermissionTests(ScheduleTestCase):
             self.create(user=user, expect=403)
         self.create(user=self.n1_math, expect=403)  # autre departement
         self.create(user=self.n2, start_time="10:00", end_time="11:00")
-        self.create(user=self.n3, start_time="12:00", end_time="13:00")
+        self.create(user=self.n3, start_time="13:00", end_time="14:30")
 
     def test_anonymous_is_rejected(self):
         self.client.force_authenticate(None)

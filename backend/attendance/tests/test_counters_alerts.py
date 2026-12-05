@@ -24,12 +24,21 @@ class CounterAlertTests(BaseAttendanceTest):
             )
             self.assertEqual(decision.status_code, 200, decision.data)
 
-    def test_two_unjustified_absences_warn_the_student(self):
-        self.absences_for(self.student1, 2)
+    def test_fifth_counted_absence_warns_the_student(self):
+        """RG-12 : avertissement a la 5e absence non justifiee comptee."""
+        self.absences_for(self.student1, 4)
+        self.assertFalse(
+            AttendanceAlert.objects.filter(
+                student=self.student1, level=AlertLevel.UNJUSTIFIED_WARNING
+            ).exists()
+        )
+
+        self.absences_for(self.student1, 1)
         counter = self.counter_for(self.student1)
-        self.assertEqual(counter.total_sessions, 2)
-        self.assertEqual(counter.absent_count, 2)
-        self.assertEqual(counter.unjustified_count, 2)
+        self.assertEqual(counter.total_sessions, 5)
+        self.assertEqual(counter.absent_count, 5)
+        self.assertEqual(counter.unjustified_count, 5)
+        self.assertEqual(counter.counted_unjustified_count, 5)
         self.assertEqual(counter.pending_count, 0)
 
         alerts = AttendanceAlert.objects.filter(
@@ -38,7 +47,7 @@ class CounterAlertTests(BaseAttendanceTest):
         self.assertEqual(alerts.count(), 1)
         alert = alerts.get()
         self.assertEqual(alert.audience, AlertAudience.STUDENT)
-        self.assertEqual(alert.threshold_value, 2)
+        self.assertEqual(alert.threshold_value, 5)
         self.assertTrue(alert.delivered)
         # La reference est celle de la notification P1.
         self.assertTrue(alert.notification_reference.isdigit())
@@ -47,16 +56,26 @@ class CounterAlertTests(BaseAttendanceTest):
                 pk=int(alert.notification_reference), recipient=self.student1
             ).exists()
         )
+        # Pas encore d'alerte departement : le seuil n'est pas depasse.
+        self.assertFalse(
+            AttendanceAlert.objects.filter(
+                student=self.student1, level=AlertLevel.UNJUSTIFIED_ALERT
+            ).exists()
+        )
 
-    def test_three_unjustified_absences_alert_student_and_department(self):
+    def test_sixth_counted_absence_alerts_student_and_department(self):
+        """RG-12 : au-dela du seuil (6e absence), alerte etudiant + departement."""
         Notification.objects.all().delete()
-        self.absences_for(self.student1, 3)
+        self.absences_for(self.student1, 6)
 
         alert_rows = AttendanceAlert.objects.filter(
             student=self.student1, level=AlertLevel.UNJUSTIFIED_ALERT
         )
         audiences = set(alert_rows.values_list("audience", flat=True))
         self.assertEqual(audiences, {AlertAudience.STUDENT, AlertAudience.DEPARTMENT})
+        self.assertEqual(
+            set(alert_rows.values_list("threshold_value", flat=True)), {6}
+        )
 
         recipients = set(Notification.objects.values_list("recipient_id", flat=True))
         self.assertIn(self.student1.pk, recipients)
@@ -78,7 +97,7 @@ class CounterAlertTests(BaseAttendanceTest):
         self.assertEqual(justified_alerts.get().audience, AlertAudience.DEPARTMENT)
 
     def test_alerts_are_not_duplicated(self):
-        self.absences_for(self.student1, 3)
+        self.absences_for(self.student1, 6)
         baseline = AttendanceAlert.objects.count()
         self.assertEqual(baseline, 3)
 
@@ -86,7 +105,7 @@ class CounterAlertTests(BaseAttendanceTest):
         self.assertEqual(AttendanceAlert.objects.count(), baseline)
 
         counter = self.counter_for(self.student1)
-        self.assertEqual(counter.unjustified_count, 4)
+        self.assertEqual(counter.unjustified_count, 7)
         created = evaluate(counter)
         self.assertEqual(created, [])
 

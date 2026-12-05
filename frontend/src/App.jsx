@@ -2,6 +2,8 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import RoleGuard, { RequireAuth } from "./components/RoleGuard";
 import { AuthProvider } from "./context/AuthContext";
+import { ToastProvider } from "./design_system/Toast";
+import { I18nProvider } from "./i18n/I18nProvider";
 import MainLayout from "./layouts/MainLayout";
 import DashboardPage from "./pages/DashboardPage";
 import DesignSystemPage from "./pages/DesignSystemPage";
@@ -9,6 +11,7 @@ import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
 import ResourcesPage from "./pages/ResourcesPage";
 import ResourceDetailPage from "./pages/ResourceDetailPage";
+import ChargesPage from "./charges/ChargesPage";
 import AttendancePage from "./pages/attendance/AttendancePage";
 import AttendanceQrPage from "./pages/attendance/AttendanceQrPage";
 import AttendanceReportsPage from "./pages/attendance/AttendanceReportsPage";
@@ -16,16 +19,28 @@ import AttendanceScanPage from "./pages/attendance/AttendanceScanPage";
 import ExclusionsPage from "./pages/attendance/ExclusionsPage";
 import JustificationsPage from "./pages/attendance/JustificationsPage";
 import JustificationsReviewPage from "./pages/attendance/JustificationsReviewPage";
-import { PlanningRoute, RoomsRoute, SCHEDULE_ROUTES, TimetableRoute } from "./schedule/ScheduleSpace";
+import {
+  DebtChoicesRoute,
+  DepartmentSettingsRoute,
+  ExamsRoute,
+  PlanningRoute,
+  ReportsRoute,
+  RoomsRoute,
+  SCHEDULE_ROUTES,
+  TeacherAbsencesRoute,
+  TimetableRoute,
+} from "./schedule/ScheduleSpace";
 
 const TOUS_LES_ROLES = ["A1", "A2", "A3", "N1", "N2", "N3"];
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="login" element={<LoginPage />} />
+    <I18nProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="login" element={<LoginPage />} />
 
           <Route
             element={
@@ -36,8 +51,27 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
 
+            {/* M0 — fiches de voeux et affectation des charges */}
+            <Route
+              path="charges"
+              element={
+                <RoleGuard roles={["A2", "N1", "N2", "N3"]}>
+                  <ChargesPage />
+                </RoleGuard>
+              }
+            />
+
             {/* M1 — emploi du temps (module unique /api/v1/schedule/) */}
-            {[TimetableRoute, PlanningRoute, RoomsRoute].map((Page, index) => {
+            {[
+              TimetableRoute,
+              PlanningRoute,
+              ExamsRoute,
+              RoomsRoute,
+              TeacherAbsencesRoute,
+              ReportsRoute,
+              DepartmentSettingsRoute,
+              DebtChoicesRoute,
+            ].map((Page, index) => {
               const route = SCHEDULE_ROUTES[index];
               return (
                 <Route
@@ -142,6 +176,8 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
-    </AuthProvider>
+        </AuthProvider>
+      </ToastProvider>
+    </I18nProvider>
   );
 }

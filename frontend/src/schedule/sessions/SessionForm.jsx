@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBanner } from "../../attendance/components/Feedback";
 import scheduleApi from "../services/api";
-import { ConflictList, conflictsOf } from "../components/ScheduleUi";
+import { ConflictList, SuggestionList, WarningList, conflictsOf } from "../components/ScheduleUi";
 
 const SESSION_TYPES = [
   ["CM", "Cours magistral"],
   ["TD", "Travaux diriges"],
   ["TP", "Travaux pratiques"],
+];
+
+//: Grille horaire officielle du CDC M1 (rechargee depuis /schedule/slots/).
+const CDC_SLOTS = [
+  { label: "08:00-09:30", start: "08:00", end: "09:30" },
+  { label: "09:40-11:10", start: "09:40", end: "11:10" },
+  { label: "11:20-12:50", start: "11:20", end: "12:50" },
+  { label: "13:00-14:30", start: "13:00", end: "14:30" },
+  { label: "14:40-16:10", start: "14:40", end: "16:10" },
+  { label: "16:20-17:50", start: "16:20", end: "17:50" },
 ];
 
 function initialForm(session, defaults) {
@@ -59,13 +69,27 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
   const [rooms, setRooms] = useState([]);
   const [freeRooms, setFreeRooms] = useState(null);
   const [conflicts, setConflicts] = useState([]);
+  const [warnings, setWarnings] = useState([]);
+  const [suggestions, setSuggestions] = useState([]);
   const [checked, setChecked] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [slots, setSlots] = useState(CDC_SLOTS);
+
+  useEffect(() => {
+    scheduleApi
+      .slots()
+      .then((data) => {
+        if (Array.isArray(data?.slots) && data.slots.length) setSlots(data.slots);
+      })
+      .catch(() => {});
+  }, []);
 
   const update = (key) => (event) => {
     const value = event.target.value;
     setChecked(null);
+    setWarnings([]);
+    setSuggestions([]);
     setForm((current) => {
       const next = { ...current, [key]: value };
       if (key === "program") Object.assign(next, { module: "", teacher: "" });
@@ -155,15 +179,32 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
   const check = async () => {
     setError(null);
     setConflicts([]);
+    setWarnings([]);
+    setSuggestions([]);
     try {
       const { repeat_until: _ignored, change_reason: _reason, ...body } = payload;
       if (session) body.exclude_session = session.id;
       const result = await scheduleApi.checkConflicts(body);
       setConflicts(result.conflicts);
+      setWarnings(result.warnings || []);
+      setSuggestions(result.suggestions || []);
       setChecked(result.has_conflicts ? "conflict" : "ok");
     } catch (err) {
       setError(err.message);
     }
+  };
+
+  const applySuggestion = (item) => {
+    setChecked(null);
+    setConflicts([]);
+    setSuggestions([]);
+    setForm((current) => ({
+      ...current,
+      date: item.date,
+      start_time: item.start_time,
+      end_time: item.end_time,
+      room: item.room_id ? String(item.room_id) : current.room,
+    }));
   };
 
   const submit = async (event) => {
@@ -242,16 +283,30 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
           Date
           <input type="date" value={form.date} onChange={update("date")} required />
         </label>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="field">
-            Debut
-            <input type="time" value={form.start_time} onChange={update("start_time")} required />
-          </label>
-          <label className="field">
-            Fin
-            <input type="time" value={form.end_time} onChange={update("end_time")} required />
-          </label>
-        </div>
+        <label className="field">
+          Creneau (grille officielle)
+          <select
+            value={`${form.start_time}-${form.end_time}`}
+            onChange={(event) => {
+              const slot = slots.find((item) => item.label === event.target.value);
+              if (!slot) return;
+              setChecked(null);
+              setForm((current) => ({ ...current, start_time: slot.start, end_time: slot.end }));
+            }}
+            required
+          >
+            {slots.map((slot) => (
+              <option key={slot.label} value={slot.label}>
+                {slot.label}
+              </option>
+            ))}
+            {slots.some((slot) => slot.label === `${form.start_time}-${form.end_time}`) ? null : (
+              <option value={`${form.start_time}-${form.end_time}`}>
+                {form.start_time}-{form.end_time} (hors grille)
+              </option>
+            )}
+          </select>
+        </label>
         <label className="field">
           Salle {freeRooms ? <span className="text-xs text-slate-500">(libres sur ce creneau marquees)</span> : null}
           <select value={form.room} onChange={update("room")} required>
@@ -297,6 +352,8 @@ export default function SessionForm({ session, defaults, onSaved, onCancel }) {
       </div>
 
       <ConflictList conflicts={conflicts} title={checked === "conflict" ? "Ce creneau est en conflit :" : undefined} />
+      <SuggestionList suggestions={suggestions} onApply={applySuggestion} />
+      <WarningList warnings={warnings} />
       {checked === "ok" ? <p className="text-sm text-emerald-800">Aucun conflit sur ce creneau.</p> : null}
 
       <div className="flex flex-wrap gap-2">

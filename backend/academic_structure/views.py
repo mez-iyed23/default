@@ -12,16 +12,18 @@ from __future__ import annotations
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from audit.constants import AuditAction
 from audit.mixins import AuditedModelViewSetMixin
 from audit.services import log_event
 from authorization.permissions import IsActiveAuthenticated, RoleBasedAccess
-from authorization.services import has_any_role
+from authorization.services import active_grants, has_any_role
 
 from .models import (
     AcademicYear,
+    DebtEnrollment,
     Department,
     Faculty,
     Module,
@@ -33,6 +35,7 @@ from .models import (
 )
 from .serializers import (
     AcademicYearSerializer,
+    DebtEnrollmentSerializer,
     DepartmentSerializer,
     FacultySerializer,
     ModuleSerializer,
@@ -46,6 +49,7 @@ from .services import assign_teacher, enroll_student, modules_for_teacher
 
 __all__ = [
     "AcademicYearViewSet",
+    "DebtEnrollmentViewSet",
     "DepartmentViewSet",
     "FacultyViewSet",
     "ModuleViewSet",
@@ -314,3 +318,100 @@ class TeachingAssignmentViewSet(AuditedModelViewSetMixin, viewsets.ModelViewSet)
             request=request,
         )
         return Response(ModuleSerializer(modules, many=True).data, status=status.HTTP_200_OK)
+
+
+def _structure_program_scope(user) -> set[int] | None:
+    """Parcours du perimetre N1/N2/N3 (``None`` = global, vide = aucun)."""
+    if user.is_superuser:
+        return None
+    if not has_any_role(user, STRUCTURE_WRITE_ROLES):
+        return set()
+    program_ids: set[int] = set()
+    for grant in active_grants(user).filter(role__code__in=STRUCTURE_WRITE_ROLES):
+        if grant.program_id:
+            program_ids.add(grant.program_id)
+        elif grant.department_id:
+            program_ids.update(
+                Program.objects.filter(department_id=grant.department_id).values_list("id", flat=True)
+            )
+        elif grant.faculty_id:
+            program_ids.update(
+                Program.objects.filter(department__faculty_id=grant.faculty_id).values_list("id", flat=True)
+            )
+        else:
+            return None
+    return program_ids
+
+
+class DebtEnrollmentViewSet(AuditedModelViewSetMixin, viewsets.ModelViewSet):
+    """CDC M2 / RG-21 : inscriptions en dette, pilotees par N1/N2/N3.
+
+    Le groupe d'origine (parcours + niveau) est deduit de l'inscription P1
+    active de l'etudiant : il n'est jamais saisi par le client. Une dette ne
+    se modifie pas : on la supprime puis on la recree.
+    """
+
+    queryset = DebtEnrollment.objects.select_related(
+        "student", "module__teaching_unit__program", "academic_year", "original_program"
+    ).all()
+    serializer_class = DebtEnrollmentSerializer
+    permission_classes = [RoleBasedAccess]
+    read_roles = STRUCTURE_WRITE_ROLES
+    write_roles = STRUCTURE_WRITE_ROLES
+    http_method_names = ["get", "post", "delete", "head", "options"]
+    search_fields = ["student__matricule", "student__last_name", "module__code"]
+    ordering_fields = ["created_at", "module__code"]
+    audit_fields = ["student", "module", "academic_year"]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        scope = _structure_program_scope(self.request.user)
+        if scope is not None:
+            queryset = queryset.filter(module__teaching_unit__program_id__in=scope)
+        module = self.request.query_params.get("module")
+        if module:
+            queryset = queryset.filter(module_id=module)
+        academic_year = self.request.query_params.get("academic_year")
+        if academic_year:
+            queryset = queryset.filter(academic_year_id=academic_year)
+        student = self.request.query_params.get("student")
+        if student:
+            queryset = queryset.filter(student_id=student)
+        return queryset
+
+    def perform_create(self, serializer):
+        data = serializer.validated_data
+        module = data["module"]
+        academic_year = data["academic_year"]
+        student = data["student"]
+        if not module.is_active:
+            raise ValidationError({"module": ["Ce module est desactive."]})
+        if module.teaching_unit.semester.academic_year_id != academic_year.pk:
+            raise ValidationError(
+                {"academic_year": ["L'annee ne correspond pas a celle du module."]}
+            )
+        scope = _structure_program_scope(self.request.user)
+        if scope is not None and module.teaching_unit.program_id not in scope:
+            raise PermissionDenied("Ce module ne fait pas partie de votre perimetre.")
+        enrollment = (
+            StudentEnrollment.objects.filter(
+                student=student,
+                academic_year=academic_year,
+                status=StudentEnrollment.Status.ACTIVE,
+            )
+            .select_related("program")
+            .first()
+        )
+        if enrollment is None:
+            raise ValidationError(
+                {"student": ["Aucune inscription active pour cette annee : groupe d'origine inconnu."]}
+            )
+        if DebtEnrollment.objects.filter(
+            student=student, module=module, academic_year=academic_year
+        ).exists():
+            raise ValidationError({"non_field_errors": ["Cet etudiant est deja inscrit a ce module en dette."]})
+        serializer.save(
+            original_program=enrollment.program,
+            original_level=enrollment.level,
+            created_by=self.request.user,
+        )

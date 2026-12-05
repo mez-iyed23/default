@@ -46,8 +46,16 @@ def _lock_counter(student_id: int, module_id: int) -> None:
     lookup.select_for_update().values_list("pk").get()
 
 
-def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
-    """Recalcule le compteur d'un etudiant pour un module donne."""
+def recalculate(student_id: int, module_id: int, *, policy=None) -> AbsenceCounter:
+    """Recalcule le compteur d'un etudiant pour un module donne.
+
+    ``counted_unjustified_count`` applique le reglage N1 du module (RG-11) :
+    module non comptabilise ou absence en CM non comptee => exclu du seuil.
+    """
+    from .policy import policy_for
+
+    if policy is None:
+        policy = policy_for(module_id)
     with transaction.atomic():
         # Le verrou doit preceder la lecture des enregistrements (READ COMMITTED :
         # la requete suivante voit tout ce qui a ete valide avant l'obtention).
@@ -60,7 +68,7 @@ def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
             .order_by("marked_at", "pk")
         )
 
-        total = present = absent = justified = unjustified = pending = 0
+        total = present = absent = justified = unjustified = pending = counted = 0
         changed: list[AttendanceRecord] = []
         program_id = None
 
@@ -77,6 +85,8 @@ def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
                     pending += 1
                 else:
                     unjustified += 1
+                    if policy.counts(record.attendance_session.session_type):
+                        counted += 1
             if record.absence_state != state:
                 record.absence_state = state
                 changed.append(record)
@@ -105,6 +115,7 @@ def recalculate(student_id: int, module_id: int) -> AbsenceCounter:
                 "absent_count": absent,
                 "justified_count": justified,
                 "unjustified_count": unjustified,
+                "counted_unjustified_count": counted,
                 "pending_count": pending,
                 "attendance_rate": rate,
                 "absence_rate": absence_rate,
@@ -128,14 +139,26 @@ def recalculate_students(student_ids: Iterable[int], module_id: int) -> list[Abs
     A la cloture d'une feuille, seuls les inscrits de cette feuille voient
     leurs compteurs changer : inutile de recalculer tout le module.
     """
-    return [recalculate(student_id, module_id) for student_id in sorted(set(student_ids))]
+    from .policy import policy_for
+
+    policy = policy_for(module_id)
+    return [
+        recalculate(student_id, module_id, policy=policy)
+        for student_id in sorted(set(student_ids))
+    ]
 
 
 def recalculate_module(module_id: int) -> list[AbsenceCounter]:
+    from .policy import policy_for
+
     student_ids = (
         AttendanceRecord.objects.filter(attendance_session__module_id=module_id)
         .values_list("student_id", flat=True)
         .distinct()
     )
+    policy = policy_for(module_id)
     # Ordre stable des verrous pour eviter les interblocages entre recalculs.
-    return [recalculate(student_id, module_id) for student_id in sorted(set(student_ids))]
+    return [
+        recalculate(student_id, module_id, policy=policy)
+        for student_id in sorted(set(student_ids))
+    ]

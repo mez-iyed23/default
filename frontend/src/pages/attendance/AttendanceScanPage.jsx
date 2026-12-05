@@ -1,49 +1,65 @@
-import { useState } from "react";
-import { ScanLine, Send } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Camera, ScanLine, Square } from "lucide-react";
 
+import useQrScanner from "../../attendance/hooks/useQrScanner";
 import PageHeader from "../../components/ui/PageHeader";
 import { Alert, Button, Card } from "../../design_system";
 import { useAuth } from "../../context/AuthContext";
 import { scannerQr } from "../../services/attendanceApi";
 
+/**
+ * CDC M2 / RG-10 : pointage etudiant par camera en direct uniquement.
+ * Aucun collage de jeton, aucun upload d'image : le QR est lu dans le flux
+ * video puis valide cote serveur (signature HMAC, fenetre de 20 s, groupe).
+ */
 export default function AttendanceScanPage() {
   const { isDemo } = useAuth();
-  const [token, setToken] = useState("");
   const [resultat, setResultat] = useState(null);
   const [erreur, setErreur] = useState(null);
-  const [envoi, setEnvoi] = useState(false);
+  const stopRef = useRef(null);
 
-  async function soumettre(event) {
-    event.preventDefault();
-    setErreur(null);
-    setResultat(null);
-    setEnvoi(true);
+  const onToken = useCallback(async (token) => {
     try {
-      setResultat(await scannerQr(token.trim()));
-      setToken("");
+      const data = await scannerQr(token);
+      setResultat(data);
+      setErreur(null);
+      stopRef.current?.();
     } catch (error) {
+      const statut = error?.status;
       setErreur(
-        error?.status === 403
+        statut === 403
           ? "Votre rôle ne permet pas le pointage étudiant."
           : (error?.message ?? "Pointage refusé."),
       );
-    } finally {
-      setEnvoi(false);
+      // Jeton expire ou seance fermee : on arrete, l'etudiant relance le scan.
+      if (statut === 403 || statut === 404 || statut === 409) stopRef.current?.();
     }
-  }
+  }, []);
+
+  const { videoRef, active, error, start, stop } = useQrScanner({ onToken });
+
+  useEffect(() => {
+    stopRef.current = stop;
+  }, [stop]);
 
   return (
     <>
       <PageHeader
         eyebrow="M2 · Présences"
         title="Scanner un QR de présence"
-        description="Saisissez le jeton affiché par l'enseignant pendant la séance pour être marqué présent."
+        description="Placez le QR code affiché par l'enseignant devant la caméra. Le jeton change toutes les 20 secondes."
       />
 
       {erreur ? (
         <Alert tone="error" title="Pointage refusé" className="mb-4">
           {erreur}
           {isDemo ? " Démarrez le backend Django pour un pointage réel." : ""}
+        </Alert>
+      ) : null}
+
+      {error ? (
+        <Alert tone="error" title="Caméra indisponible" className="mb-4">
+          {error}
         </Alert>
       ) : null}
 
@@ -55,35 +71,50 @@ export default function AttendanceScanPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2" padded={false}>
-          <div className="flex flex-col items-center gap-4 px-4 py-10">
-            <span className="grid size-40 place-items-center rounded-3xl bg-brand-50 text-brand-600 sm:size-48">
-              <ScanLine aria-hidden="true" className="size-20" />
-            </span>
-            <p className="max-w-sm text-center text-sm text-slate-500">
-              Collez le jeton du QR affiché par l'enseignant. Le serveur vérifie
-              qu'il est actif et que vous êtes inscrit au groupe.
-            </p>
-            <form className="flex w-full max-w-md flex-col gap-2 sm:flex-row" onSubmit={soumettre}>
-              <label htmlFor="code-seance" className="sr-only">
-                Jeton du QR
-              </label>
-              <input
-                id="code-seance"
-                name="code"
-                required
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                placeholder="Jeton affiché par l'enseignant"
-                className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 font-mono text-sm shadow-xs focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+          <div className="flex flex-col items-center gap-4 px-4 py-6">
+            <div className="relative w-full max-w-md overflow-hidden rounded-2xl bg-slate-900">
+              <video
+                ref={videoRef}
+                playsInline
+                muted
+                aria-label="Flux vidéo de la caméra pour lire le QR code"
+                className="aspect-square w-full object-cover"
               />
-              <Button
-                type="submit"
-                loading={envoi}
-                leftIcon={<Send aria-hidden="true" className="size-4" />}
-              >
-                Valider
-              </Button>
-            </form>
+              {!active ? (
+                <span className="absolute inset-0 grid place-items-center text-slate-300">
+                  <ScanLine aria-hidden="true" className="size-16" />
+                </span>
+              ) : null}
+            </div>
+
+            <p className="max-w-sm text-center text-sm text-slate-500">
+              La caméra sert uniquement à lire le QR projeté en séance. Le serveur
+              vérifie le jeton, sa fenêtre de validité et votre inscription au groupe.
+            </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {active ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={stop}
+                  leftIcon={<Square aria-hidden="true" className="size-4" />}
+                >
+                  Arrêter la caméra
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  onClick={start}
+                  leftIcon={<Camera aria-hidden="true" className="size-4" />}
+                >
+                  Activer la caméra
+                </Button>
+              )}
+            </div>
+            <p aria-live="polite" className="sr-only">
+              {active ? "Caméra active, scan en cours." : "Caméra arrêtée."}
+            </p>
           </div>
         </Card>
 
@@ -93,7 +124,8 @@ export default function AttendanceScanPage() {
             « Mes justifications ».
           </p>
           <Alert tone="info" title="Justificatif" className="mt-4">
-            Une absence peut être justifiée depuis « Mes justifications ».
+            Une absence peut être justifiée depuis « Mes justifications », dans les
+            3 jours ouvrés suivant la séance.
           </Alert>
         </Card>
       </div>

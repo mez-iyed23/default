@@ -150,10 +150,15 @@ function trouverDemoParMatricule(matricule) {
   return DEMO_USERS.direction;
 }
 
-const MODE_DEMO_CONFIGURE = String(import.meta.env.VITE_DEMO_MODE ?? "auto")
+/**
+ * Par défaut (`false`), seul le backend P1 fait foi : une erreur d'API n'est
+ * jamais remplacée par un profil de démonstration. La démonstration officielle
+ * (kit CDC §7) se fait donc toujours sur les données réelles.
+ * `true` = aperçu hors ligne, `auto` = repli seulement si l'API est injoignable.
+ */
+const MODE_DEMO_CONFIGURE = String(import.meta.env.VITE_DEMO_MODE ?? "false")
   .trim()
   .toLowerCase();
-/** `false` désactive tout repli : seul le backend P1 fait foi. */
 const DEMO_MODE_ACTIF = MODE_DEMO_CONFIGURE !== "false";
 /** `true` : aperçu hors ligne, aucun appel réseau (pas d'erreur console). */
 const DEMO_HORS_LIGNE = MODE_DEMO_CONFIGURE === "true";

@@ -42,6 +42,7 @@ class AttendanceSessionSerializer(serializers.ModelSerializer):
             "academic_year",
             "slot",
             "timetable_session_id",
+            "session_type",
             "teacher",
             "teacher_name",
             "method",
@@ -79,6 +80,9 @@ class SessionCreateSerializer(serializers.Serializer):
     )
     timetable_session_id = serializers.IntegerField(
         required=False, allow_null=True, min_value=1
+    )
+    session_type = serializers.ChoiceField(
+        choices=["CM", "TD", "TP"], required=False, allow_blank=True, default=""
     )
     student_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=False
@@ -231,6 +235,7 @@ class AbsenceCounterSerializer(serializers.ModelSerializer):
     module_label = serializers.CharField(read_only=True)
     threshold_value = serializers.SerializerMethodField()
     threshold_reached = serializers.SerializerMethodField()
+    counts_toward_threshold = serializers.SerializerMethodField()
 
     class Meta:
         model = AbsenceCounter
@@ -246,11 +251,13 @@ class AbsenceCounterSerializer(serializers.ModelSerializer):
             "absent_count",
             "justified_count",
             "unjustified_count",
+            "counted_unjustified_count",
             "pending_count",
             "attendance_rate",
             "absence_rate",
             "threshold_value",
             "threshold_reached",
+            "counts_toward_threshold",
             "updated_at",
         )
         read_only_fields = fields
@@ -258,13 +265,26 @@ class AbsenceCounterSerializer(serializers.ModelSerializer):
     def get_student_name(self, obj) -> str:
         return display_name(obj.student)
 
-    def get_threshold_value(self, obj) -> int:
-        from .services.alerts import thresholds
+    def _policy(self, obj):
+        # Un reglage par module, memorise pour toute la liste (pas de N+1).
+        cache = getattr(self, "_policy_cache", None)
+        if cache is None:
+            cache = self._policy_cache = {}
+        if obj.module_id not in cache:
+            from .services.policy import policy_for
 
-        return thresholds()["UNJUSTIFIED_WARNING"]
+            cache[obj.module_id] = policy_for(obj.module_id)
+        return cache[obj.module_id]
+
+    def get_threshold_value(self, obj) -> int:
+        return self._policy(obj).threshold
 
     def get_threshold_reached(self, obj) -> bool:
-        return obj.unjustified_count >= self.get_threshold_value(obj)
+        policy = self._policy(obj)
+        return policy.counts_toward_threshold and obj.counted_unjustified_count >= policy.threshold
+
+    def get_counts_toward_threshold(self, obj) -> bool:
+        return self._policy(obj).counts_toward_threshold
 
 
 class AttendanceAlertSerializer(serializers.ModelSerializer):
@@ -384,3 +404,11 @@ class ProgresSyncSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+
+class ModuleAbsencePolicySerializer(serializers.Serializer):
+    """RG-11 / RG-12 : reglage N1 du comptage des absences d'un module."""
+
+    counts_toward_threshold = serializers.BooleanField(required=False)
+    cm_counted = serializers.BooleanField(required=False)
+    threshold = serializers.IntegerField(required=False, min_value=1, max_value=100)

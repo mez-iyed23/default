@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellRing, CheckCheck } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { formatDateHeure } from "../components/resources/format";
 import {
@@ -20,6 +21,22 @@ function pastille(notification) {
   return TONS[notification?.level] ?? TONS.info;
 }
 
+/** CDC M4 : lien profond vers l'ecran concerne par la notification. */
+const LIENS_PROFONDS = {
+  wish_campaign: "/charges",
+  charge_proposal: "/charges",
+  "schedule.schedulesession": "/emploi-du-temps",
+  "schedule.teacherabsence": "/emploi-du-temps/absences",
+  "attendance.session": "/attendance",
+  "attendance.justification": "/attendance/justifications",
+  "attendance.exclusion": "/attendance/exclusions",
+};
+
+function lienProfond(notification) {
+  if (!notification) return null;
+  return LIENS_PROFONDS[notification.target_type] ?? notification.payload?.link ?? null;
+}
+
 /**
  * Cloche de notifications in-app.
  *
@@ -34,6 +51,7 @@ export default function NotificationBell({ className = "" }) {
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState(null);
   const conteneur = useRef(null);
+  const naviguer = useNavigate();
 
   const rafraichir = useCallback(async () => {
     setChargement(true);
@@ -51,21 +69,33 @@ export default function NotificationBell({ className = "" }) {
     }
   }, []);
 
-  // Compteur initial (sans ouvrir le panneau).
+  // Compteur initial puis rafraichissement periodique (CDC M4 : mises a jour
+  // en direct par polling, suspendu quand l'onglet est en arriere-plan).
   useEffect(() => {
     let annule = false;
-    compterNotificationsNonLues()
-      .then((valeur) => {
-        if (!annule) setNonLues(valeur);
-      })
-      .catch(() => {});
+    function actualiser() {
+      if (document.visibilityState === "hidden") return;
+      compterNotificationsNonLues()
+        .then((valeur) => {
+          if (!annule) setNonLues(valeur);
+        })
+        .catch(() => {});
+    }
+    actualiser();
+    const minuteur = window.setInterval(actualiser, 30_000);
+    document.addEventListener("visibilitychange", actualiser);
     return () => {
       annule = true;
+      window.clearInterval(minuteur);
+      document.removeEventListener("visibilitychange", actualiser);
     };
   }, []);
 
   useEffect(() => {
-    if (ouvert) rafraichir();
+    if (!ouvert) return undefined;
+    rafraichir();
+    const minuteur = window.setInterval(rafraichir, 20_000);
+    return () => window.clearInterval(minuteur);
   }, [ouvert, rafraichir]);
 
   useEffect(() => {
@@ -93,19 +123,25 @@ export default function NotificationBell({ className = "" }) {
   }
 
   async function lire(notification) {
-    if (notification.read_at) return;
-    setNotifications((liste) =>
-      liste.map((item) =>
-        item.id === notification.id
-          ? { ...item, read_at: new Date().toISOString() }
-          : item,
-      ),
-    );
-    setNonLues((valeur) => Math.max(0, valeur - 1));
-    try {
-      await marquerNotificationLue(notification.id);
-    } catch {
-      /* l'état local reste cohérent ; le prochain rafraîchissement corrige. */
+    if (!notification.read_at) {
+      setNotifications((liste) =>
+        liste.map((item) =>
+          item.id === notification.id
+            ? { ...item, read_at: new Date().toISOString() }
+            : item,
+        ),
+      );
+      setNonLues((valeur) => Math.max(0, valeur - 1));
+      try {
+        await marquerNotificationLue(notification.id);
+      } catch {
+        /* l'état local reste cohérent ; le prochain rafraîchissement corrige. */
+      }
+    }
+    const lien = lienProfond(notification);
+    if (lien) {
+      setOuvert(false);
+      naviguer(lien);
     }
   }
 
@@ -135,7 +171,7 @@ export default function NotificationBell({ className = "" }) {
         }
         aria-haspopup="true"
         aria-expanded={ouvert}
-        className="relative inline-flex size-10 items-center justify-center rounded-lg border border-hairline text-slate-500 transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600"
+        className="relative inline-flex size-11 items-center justify-center rounded-control border border-hairline text-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:size-10"
       >
         <Icone aria-hidden="true" className="size-5" />
         {nonLues > 0 ? (
@@ -149,7 +185,7 @@ export default function NotificationBell({ className = "" }) {
         <div
           role="dialog"
           aria-label="Notifications"
-          className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-hairline bg-white shadow-lg"
+          className="absolute end-0 z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-card border border-hairline bg-white shadow-overlay"
         >
           <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
             <p className="text-sm font-semibold text-ink">Notifications</p>

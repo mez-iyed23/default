@@ -38,15 +38,30 @@ def _safe_filename(name: str) -> str:
     return (base or "justificatif.pdf")[:255]
 
 
+#: RG-01 : semaine universitaire dimanche-jeudi ; vendredi et samedi sont chomes.
+WEEKEND_WEEKDAYS = (4, 5)
+
+
+def add_working_days(start, days: int):
+    """Ajoute ``days`` jours ouvres (vendredi / samedi ignores)."""
+    remaining = max(0, int(days))
+    current = start
+    while remaining:
+        current += timedelta(days=1)
+        if current.weekday() not in WEEKEND_WEEKDAYS:
+            remaining -= 1
+    return current
+
+
 def deadline_for(record: AttendanceRecord) -> datetime:
-    """Date limite : 3 jours apres la date de l'absence (configurable)."""
+    """Date limite : 3 jours **ouvres** apres l'absence (CDC M2, configurable)."""
     days = int(
         getattr(settings, "ATTENDANCE_JUSTIFICATION_DEADLINE_DAYS", DEFAULT_DEADLINE_DAYS) or 3
     )
     absence_date = record.attendance_session.session_date
-    naive = datetime.combine(absence_date, time(23, 59, 59))
-    reference = timezone.make_aware(naive, timezone.get_current_timezone())
-    return reference + timedelta(days=days)
+    limit_date = add_working_days(absence_date, days)
+    naive = datetime.combine(limit_date, time(23, 59, 59))
+    return timezone.make_aware(naive, timezone.get_current_timezone())
 
 
 def _validate_document(document) -> None:

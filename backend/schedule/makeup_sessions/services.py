@@ -19,6 +19,7 @@ from rest_framework.exceptions import ValidationError
 from core.exceptions import ConflictError, PermissionDeniedError
 
 from .. import events
+from ..calendar.services import validate_day
 from ..conflict_detection.services import lock_slots, raise_if_conflicts
 from ..constants import ADMIN_ROLES, TEACHER, SessionStatus
 from ..models import ScheduleSession
@@ -26,6 +27,7 @@ from ..permissions import has_program_role, has_role
 from ..sessions.services import (
     _lock,
     conflicts_for,
+    expected_headcount,
     module_context,
     slot_of,
     validate_period,
@@ -61,7 +63,16 @@ def create_makeup(*, actor, original: ScheduleSession, data: dict, request=None)
             raise ValidationError({"date": ["Un rattrapage ne peut pas etre programme dans le passe."]})
         context = module_context(original.module)
         validate_period(day, start, end, context["semester"])
-        room = validate_room(data.get("room") or original.room, [day])
+        validate_day(day, context["academic_year"])
+        room = validate_room(
+            data.get("room") or original.room,
+            [day],
+            program=context["program"],
+            session_type=original.session_type,
+            headcount=expected_headcount(
+                context["program"], context["level"], context["academic_year"], original.group_label
+            ),
+        )
         teacher = original.teacher
         if is_admin and data.get("teacher") is not None:
             teacher = data["teacher"]
@@ -144,7 +155,15 @@ def decide_makeup(*, actor, makeup: ScheduleSession, approve: bool, reason: str 
                 "academic_year": makeup.academic_year,
                 "group_label": makeup.group_label,
             }
-            validate_room(makeup.room, [makeup.date])
+            validate_room(
+                makeup.room,
+                [makeup.date],
+                program=makeup.program,
+                session_type=makeup.session_type,
+                headcount=expected_headcount(
+                    makeup.program, makeup.level, makeup.academic_year, makeup.group_label
+                ),
+            )
             lock_slots([slot_of(candidate)])
             raise_if_conflicts(conflicts_for(candidate, exclude_ids=[makeup.pk]))
             makeup.status = SessionStatus.PUBLISHED

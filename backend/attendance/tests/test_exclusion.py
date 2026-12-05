@@ -151,6 +151,8 @@ class ExclusionWorkflowTests(BaseAttendanceTest):
     def test_threshold_alerts_never_exclude_automatically(self):
         from attendance.models import AttendanceAlert
 
+        # RG-12 : l'alerte de seuil arrive a la 6e absence comptee (3 + 3).
+        self.absences_for(self.student1, 3)
         self.assertTrue(AttendanceAlert.objects.filter(student=self.student1).exists())
         self.assertEqual(ExclusionCase.objects.count(), 0)
 
