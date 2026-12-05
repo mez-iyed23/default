@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from audit.models import AuditEvent
 from notifications.models import Notification
+from schedule.constants import QR_NO_SHOW_DELAY_MINUTES
 from schedule.models import ScheduleSession, TeacherAbsence
 from schedule.teacher_absences.services import detect_presumed_absences
 
@@ -87,8 +88,8 @@ class TeacherAbsenceTests(ScheduleTestCase):
             published_at=timezone.now() - timedelta(days=1),
         )
 
-    def test_presumed_absence_after_fifteen_minutes(self):
-        session = self.past_session(minutes_ago=20)
+    def test_presumed_absence_after_the_no_show_delay(self):
+        session = self.past_session(minutes_ago=QR_NO_SHOW_DELAY_MINUTES + 5)
         created = detect_presumed_absences()
         self.assertEqual([item.session_id for item in created], [session.pk])
         absence = created[0]
@@ -99,8 +100,8 @@ class TeacherAbsenceTests(ScheduleTestCase):
         )
         self.assertTrue(AuditEvent.objects.filter(action="schedule.teacher_absence_presumed").exists())
 
-    def test_no_presumed_absence_before_fifteen_minutes(self):
-        self.past_session(minutes_ago=10)
+    def test_no_presumed_absence_before_the_no_show_delay(self):
+        self.past_session(minutes_ago=max(1, QR_NO_SHOW_DELAY_MINUTES - 2))
         self.assertEqual(detect_presumed_absences(), [])
 
     def test_opened_attendance_prevents_presumed_absence(self):
