@@ -30,6 +30,19 @@ Avec Docker :
 docker compose up
 ```
 
+> **Nouvel appareil (clone/pull) : la base `db.sqlite3` et `.env` ne sont PAS
+> versionnés (`.gitignore`)** — chaque appareil doit lancer `migrate` puis
+> `seed_demo` une fois, sinon des écrans comme « Vœux et charges » ou le
+> compteur QR enseignant paraissent vides/cassés faute de données.
+> De plus, le compteur QR (no-show) de `seed_demo` vise un créneau ouvert
+> *au moment du seed* : si vous revenez plus tard (minutes/heures après), la
+> fenêtre est dépassée et le compteur affiche l'état « absent », pas un
+> décompte en direct. Pour un décompte frais à tout moment :
+> ```bash
+> cd backend
+> DB_ENGINE=sqlite python manage.py demo_qr_live
+> ```
+
 ## Comptes de démonstration (mot de passe `demo12345`)
 
 | Rôle | Matricule | Usage |
