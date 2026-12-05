@@ -208,7 +208,11 @@ CSRF_COOKIE_SAMESITE = "Lax"
 # Internationalisation
 # ---------------------------------------------------------------------------
 LANGUAGE_CODE = "fr-fr"
-TIME_ZONE = "UTC"
+# Horaires de seances saisis et affiches en heure locale (Universite Badji
+# Mokhtar, Annaba) : "UTC" ici decalait silencieusement toute heure saisie
+# d'une heure, ce qui faisait croire au serveur qu'une seance en cours
+# n'avait "pas encore commence" (RG-09) et rejetait les pointages QR valides.
+TIME_ZONE = "Africa/Algiers"
 USE_I18N = True
 USE_TZ = True
 

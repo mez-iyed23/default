@@ -71,12 +71,15 @@ class CampaignListCreateView(APIView):
     permission_classes = [IsActiveAuthenticated]
 
     def get(self, request):
+        # ``visible_campaigns`` scope deja la liste au perimetre de
+        # l'utilisateur (departement/faculte/parcours ou global) : filtrer en
+        # plus sur ``wishes__teacher`` exclurait a tort toute campagne
+        # ouverte a laquelle l'enseignant n'a pas encore repondu, l'empechant
+        # de jamais soumettre sa toute premiere fiche de voeux (V-02).
         queryset = visible_campaigns(request.user)
         status_filter = request.query_params.get("status")
         if status_filter in CampaignStatus.values:
             queryset = queryset.filter(status=status_filter)
-        if request.query_params.get("mine") in ("1", "true"):
-            queryset = queryset.filter(wishes__teacher=request.user)
         campaigns = [services.refresh_campaign(item, request=request) for item in queryset.distinct()]
         return Response({"count": len(campaigns), "results": CampaignSerializer(campaigns, many=True).data})
 
