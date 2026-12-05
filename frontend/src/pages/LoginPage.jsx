@@ -14,6 +14,7 @@ const COMPTES_DEMO = [
   { role: "A3", matricule: "A3-LOGISTIQUE", label: "Support A3" },
   { role: "N1", matricule: "N1-DEPARTEMENT", label: "Département N1" },
   { role: "N2", matricule: "N2-FACULTE", label: "Faculté N2" },
+  { role: "N3", matricule: "N3-RECTORAT", label: "Rectorat N3" },
 ];
 
 /**

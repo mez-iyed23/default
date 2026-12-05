@@ -47,6 +47,7 @@ Comptes créés (mot de passe de développement ``demo12345``) :
 ====================  =========  ==============================================
 Matricule             Rôle       Usage
 ====================  =========  ==============================================
+N3-RECTORAT           N3         Calendrier universitaire, vue globale
 N2-FACULTE            N2         Attribution des salles, validation EDT, doyen
 N1-DEPARTEMENT        N1 (GL)    Chef du département Génie logiciel
 N1-IA-DEPARTEMENT     N1 (IA)    Second chef : ne voit que son département
@@ -216,6 +217,7 @@ SALLES = (
 # --------------------------------------------------------------------------- comptes
 #: (matricule, prénom, nom, email, code rôle, is_staff)
 COMPTES_STAFF = (
+    ("N3-RECTORAT", "Farid", "Benali", "n3@example.com", "N3", True),
     ("N2-FACULTE", "Rachid", "Amrani", "n2@example.com", "N2", False),
     ("N1-DEPARTEMENT", "Amina", "Trabelsi", "n1@example.com", "N1", True),
     ("N1-IA-DEPARTEMENT", "Slim", "Jlassi", "n1.ia@example.com", "N1", True),
@@ -1392,6 +1394,7 @@ class Command(BaseCommand):
         comptes = {}
         for matricule, prenom, nom, email, code, staff in COMPTES_STAFF:
             comptes[matricule] = self._compte(matricule, prenom, nom, email, "", staff)
+        self._role(comptes["N3-RECTORAT"], "N3")
         self._role(comptes["N2-FACULTE"], "N2", faculty=faculte)
         self._role(comptes["N1-DEPARTEMENT"], "N1", department=departements["GL"])
         self._role(comptes["N1-IA-DEPARTEMENT"], "N1", department=departements["IA"])
@@ -1408,7 +1411,7 @@ class Command(BaseCommand):
         }
 
         salles = self._salles(faculte, semestres["GL"])
-        self._calendrier(annee, comptes["N2-FACULTE"])
+        self._calendrier(annee, comptes["N3-RECTORAT"])
         # Le calendrier doit exister avant de résoudre le jour de démonstration.
         jour_demo, creneau_demo = self._plan_demo(annee)
         self.stdout.write(

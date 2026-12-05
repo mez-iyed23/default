@@ -404,6 +404,7 @@ class DemoKitTestCase(TestCase):
         for matricule, role in (
             ("N1-DEPARTEMENT", "N1"),
             ("N2-FACULTE", "N2"),
+            ("N3-RECTORAT", "N3"),
             ("N1-IA-DEPARTEMENT", "N1"),
             ("ENS-0042", "A2"),
             ("ETU-2026-014", "A1"),

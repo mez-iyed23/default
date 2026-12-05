@@ -52,6 +52,7 @@ class SeedDemoTests(APITestCase):
             "A3-LOGISTIQUE": "A3",
             "N1-DEPARTEMENT": "N1",
             "N2-FACULTE": "N2",
+            "N3-RECTORAT": "N3",
         }
         for matricule, code in attendus.items():
             utilisateur = User.objects.get(matricule=matricule)
