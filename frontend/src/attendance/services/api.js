@@ -7,8 +7,21 @@
  *    ``/api/v1/auth/login/``) ou, a defaut, session Django + CSRF ;
  *  - erreurs au format partage ``{error: {code, message, details}}``.
  */
-const API_ROOT = "/api/v1";
-const BASE = `${API_ROOT}/attendance`;
+import { getApiBaseUrl } from "../../services/api";
+
+// Base relative ("/api/v1") en dev : le serveur Vite la proxy vers le
+// backend local. En production (sites statiques séparés, ex. Render), il
+// n'y a pas de proxy : il faut l'URL absolue configurée (VITE_API_BASE_URL /
+// "Configurer le serveur API"), sinon la requête part vers l'origine du
+// frontend lui-même et retombe sur la page HTML de l'appli (404 silencieux).
+function apiRoot() {
+  return getApiBaseUrl();
+}
+
+function base() {
+  return `${apiRoot()}/attendance`;
+}
+
 const TOKEN_KEY = "r2.token";
 
 /** Evenement emis quand le serveur repond 401 (jeton expire ou invalide). */
@@ -66,7 +79,8 @@ export function hasToken() {
   return Boolean(readToken());
 }
 
-async function request(path, { method = "GET", body, form, root = BASE } = {}) {
+async function request(path, { method = "GET", body, form, root } = {}) {
+  root = root ?? base();
   const headers = { Accept: "application/json" };
   const token = readToken();
   if (token) {
@@ -88,7 +102,7 @@ async function request(path, { method = "GET", body, form, root = BASE } = {}) {
     body: payload,
     credentials: "same-origin",
   });
-  if (response.status === 401 && root === BASE) {
+  if (response.status === 401 && root === base()) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
 
@@ -117,7 +131,7 @@ async function download(path, fallbackName) {
   const headers = { Accept: "*/*" };
   const token = readToken();
   if (token) headers.Authorization = `Token ${token}`;
-  const response = await fetch(`${BASE}${path}`, { headers, credentials: "same-origin" });
+  const response = await fetch(`${base()}${path}`, { headers, credentials: "same-origin" });
   if (!response.ok) {
     const contentType = response.headers.get("Content-Type") || "";
     const data = contentType.includes("application/json")
@@ -143,7 +157,7 @@ async function download(path, fallbackName) {
  * temps M1) pour ne pas dupliquer la gestion du jeton.
  */
 export function apiRequest(path, options = {}) {
-  return request(path, { root: API_ROOT, ...options });
+  return request(path, { root: apiRoot(), ...options });
 }
 
 /** Socle P1 : authentification et structure academique. */
@@ -152,21 +166,21 @@ export const authApi = {
     const data = await request("/auth/login/", {
       method: "POST",
       body: { matricule, password },
-      root: API_ROOT,
+      root: apiRoot(),
     });
     storeToken(data.token);
     return data;
   },
   async logout() {
     try {
-      await request("/auth/logout/", { method: "POST", body: {}, root: API_ROOT });
+      await request("/auth/logout/", { method: "POST", body: {}, root: apiRoot() });
     } finally {
       storeToken("");
     }
   },
-  me: () => request("/auth/me/", { root: API_ROOT }),
+  me: () => request("/auth/me/", { root: apiRoot() }),
   /** Modules affectes a l'enseignant connecte pour l'annee courante. */
-  myModules: () => request("/teaching-assignments/my-modules/", { root: API_ROOT }),
+  myModules: () => request("/teaching-assignments/my-modules/", { root: apiRoot() }),
 };
 
 export const attendanceApi = {
@@ -197,7 +211,7 @@ export const attendanceApi = {
   decideJustification: (id, action, reason = "") =>
     request(`/justifications/${id}/decision/`, { method: "POST", body: { action, reason } }),
   /// URL directe : valable uniquement en authentification par session.
-  justificationDocumentUrl: (id) => `${BASE}/justifications/${id}/document/`,
+  justificationDocumentUrl: (id) => `${base()}/justifications/${id}/document/`,
   downloadJustificationDocument: (id) =>
     download(`/justifications/${id}/document/`, "justificatif.pdf"),
 
@@ -206,7 +220,7 @@ export const attendanceApi = {
 
   report: (params = {}) => request(`/reports/?${new URLSearchParams(params)}`),
   reportExportUrl: (params = {}, format = "pdf") =>
-    `${BASE}/reports/?${new URLSearchParams({ ...params, export: format })}`,
+    `${base()}/reports/?${new URLSearchParams({ ...params, export: format })}`,
   downloadReport: (params = {}, format = "pdf") =>
     download(
       `/reports/?${new URLSearchParams({ ...params, export: format })}`,
@@ -217,7 +231,7 @@ export const attendanceApi = {
   proposeExclusion: (payload) => request("/exclusions/", { method: "POST", body: payload }),
   decideExclusion: (id, action, reason = "") =>
     request(`/exclusions/${id}/decision/`, { method: "POST", body: { action, reason } }),
-  exclusionDocumentUrl: (id) => `${BASE}/exclusions/${id}/document/`,
+  exclusionDocumentUrl: (id) => `${base()}/exclusions/${id}/document/`,
   downloadExclusionDocument: (id) => download(`/exclusions/${id}/document/`, "exclusion.pdf"),
 
   progresStatus: () => request("/progres/status/"),
