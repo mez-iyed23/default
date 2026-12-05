@@ -360,6 +360,29 @@ R13 = {
 
 
 # ---------------------------------------------------------------------------
+# Email (notifications par courriel, en plus de la notification en app)
+# ---------------------------------------------------------------------------
+EMAIL_HOST = get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = get_int("EMAIL_PORT", 587)
+EMAIL_USE_TLS = get_bool("EMAIL_USE_TLS", True)
+EMAIL_HOST_USER = get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = get("DEFAULT_FROM_EMAIL", "") or EMAIL_HOST_USER or "no-reply@r2-pedagogie.local"
+
+# SMTP seulement si des identifiants sont fournis ; sinon repli console (dev),
+# jamais d'echec silencieux ni de tentative reseau sans compte configure.
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST_USER and EMAIL_HOST_PASSWORD
+    else "django.core.mail.backends.console.EmailBackend"
+)
+
+# Active l'envoi d'un email a chaque notification en app (voir
+# notifications.services.notify). Desactivable sans toucher au code.
+NOTIFY_BY_EMAIL = get_bool("NOTIFY_BY_EMAIL", bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD))
+
+
+# ---------------------------------------------------------------------------
 # Journalisation
 # ---------------------------------------------------------------------------
 LOG_LEVEL = get("DJANGO_LOG_LEVEL", "INFO")

@@ -219,14 +219,14 @@ SALLES = (
 COMPTES_STAFF = (
     ("N3-RECTORAT", "Farid", "Benali", "n3@example.com", "N3", True),
     ("N2-FACULTE", "Rachid", "Amrani", "n2@example.com", "N2", False),
-    ("N1-DEPARTEMENT", "Amina", "Trabelsi", "n1@example.com", "N1", True),
+    ("N1-DEPARTEMENT", "Amina", "Trabelsi", "zeharabdou82@gmail.com", "N1", True),
     ("N1-IA-DEPARTEMENT", "Slim", "Jlassi", "n1.ia@example.com", "N1", True),
     ("A3-LOGISTIQUE", "Houda", "Mansouri", "a3@example.com", "A3", False),
 )
 
 #: (matricule, prénom, nom, email, département)
 ENSEIGNANTS = (
-    ("ENS-0042", "Amine", "Cherif", "amine.cherif@example.com", "GL"),
+    ("ENS-0042", "Amine", "Cherif", "zeharabdou81@gmail.com", "GL"),
     ("ENS-0043", "Sami", "Khelifi", "sami.khelifi@example.com", "GL"),
     ("ENS-0044", "Nadia", "Bouazizi", "nadia.bouazizi@example.com", "GL"),
     ("ENS-0045", "Walid", "Sassi", "walid.sassi@example.com", "GL"),
@@ -511,14 +511,18 @@ class Command(BaseCommand):
         assign_role(utilisateur, code, **scope)
         return utilisateur
 
+    #: Etudiants nommes dont l'adresse reelle remplace l'email genere.
+    EMAILS_ETUDIANTS = {"ETU-2026-014": "zeharabdou8@gmail.com"}
+
     def _etudiant(self, matricule, prenom, nom, programme, annee, niveau, role_a1):
         utilisateur = User.objects.filter(matricule=matricule).first()
         if utilisateur is None:
+            email = self.EMAILS_ETUDIANTS.get(matricule, f"{matricule.lower()}@etu.example.com")
             utilisateur = User(
                 matricule=matricule,
                 first_name=prenom,
                 last_name=nom,
-                email=f"{matricule.lower()}@etu.example.com",
+                email=email,
             )
             # Les étudiants nommés du kit se connectent (démo) ; les autres
             # comptes de masse n'ont pas de mot de passe utilisable.

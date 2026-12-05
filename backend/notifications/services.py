@@ -6,14 +6,19 @@ porte d'entrée, testable et réutilisable par les autres modules.
 
 from __future__ import annotations
 
+import logging
 from typing import Iterable
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
 from core.exceptions import ValidationError
 
 from .models import Notification
+
+logger = logging.getLogger("r2.notifications")
 
 __all__ = [
     "mark_all_read",
@@ -63,7 +68,35 @@ def notify(
         payload=payload or {},
         dedup_key=dedup_key,
     )
+    _envoyer_email(notification)
     return notification, True
+
+
+def _envoyer_email(notification: Notification) -> None:
+    """Double la notification en app d'un email (best-effort).
+
+    Ne doit jamais faire echouer la creation de la notification elle-meme :
+    une erreur d'envoi (reseau, identifiants, etc.) est journalisee et avalee.
+    """
+    if not getattr(settings, "NOTIFY_BY_EMAIL", False):
+        return
+    destinataire = getattr(notification.recipient, "email", "") or ""
+    if not destinataire or "@" not in destinataire:
+        return
+    try:
+        send_mail(
+            subject=f"[{settings.PROJECT_NAME}] {notification.title}",
+            message=notification.message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[destinataire],
+            fail_silently=False,
+        )
+    except Exception:  # noqa: BLE001 - l'email est un a-cote, jamais bloquant.
+        logger.exception(
+            "Echec d'envoi email pour la notification %s (destinataire %s).",
+            notification.pk,
+            destinataire,
+        )
 
 
 def notify_many(

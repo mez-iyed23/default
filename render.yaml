@@ -26,6 +26,7 @@ services:
     plan: free
     dockerCommand: >
       sh -c "python manage.py migrate &&
+             python manage.py sync_demo_emails &&
              python manage.py seed_demo &&
              python manage.py demo_qr_live &&
              python manage.py collectstatic --noinput &&
@@ -35,6 +36,15 @@ services:
         value: "True"
       - key: DJANGO_SECRET_KEY
         generateValue: true
+      # Envoi d'un email a chaque notification en app (en plus de la demo
+      # des 3 comptes nommes). EMAIL_HOST_PASSWORD : mot de passe d'application
+      # Gmail, a saisir soi-meme dans le dashboard Render (jamais ici).
+      - key: EMAIL_HOST_USER
+        value: "zeharabdou8@gmail.com"
+      - key: DEFAULT_FROM_EMAIL
+        value: "zeharabdou8@gmail.com"
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
       - key: DB_ENGINE
         value: postgresql
       - key: DB_NAME
