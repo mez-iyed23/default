@@ -4,10 +4,10 @@ import { AlertTriangle, Clock, QrCode } from "lucide-react";
 import { apiRequest } from "../services/api";
 
 /**
- * M2/M3 - compteur QR de 20 minutes.
+ * M2/M3 - compteur QR de 5 minutes.
  *
  * Pour chaque seance du jour de l'enseignant, le serveur renvoie l'echeance
- * (debut + 20 min) et l'etat du QR. Tant qu'aucun QR n'est genere, le
+ * (debut + 5 min) et l'etat du QR. Tant qu'aucun QR n'est genere, le
  * decompte tourne ; a l'echeance la page demande au serveur de declarer
  * l'absence (le serveur reste l'autorite : il refuse avant l'heure et
  * n'cree jamais deux fois la meme absence). Le departement et les etudiants
@@ -19,9 +19,9 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
   const [error, setError] = useState(null);
   const previous = useRef(new Map());
   const declared = useRef(new Set());
-  // Fresh 20-minute demo deadline on every page load/refresh so the presenter
-  // can always demonstrate the 20:00 -> 00:00 countdown and stopping it with QR.
-  const freshDeadlineRef = useRef(Date.now() + 20 * 60 * 1000);
+  // Fresh 5-minute demo deadline on every page load/refresh so the presenter
+  // can always demonstrate the 05:00 -> 00:00 countdown and stopping it with QR.
+  const freshDeadlineRef = useRef(Date.now() + 5 * 60 * 1000);
 
   const load = useCallback(async () => {
     try {
@@ -85,10 +85,10 @@ export default function QrNoShowCounter({ qrActive = false, refreshTrigger = nul
         <div>
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
             <Clock aria-hidden="true" className="size-5 text-amber-600" />
-            Compteur 20 minutes — 1er QR code
+            Compteur 5 minutes — 1er QR code
           </h2>
           <p className="mt-0.5 text-xs text-slate-600">
-            Le compte à rebours de 20:00 à 00:00 s&apos;arrête dès que le premier QR code est généré.
+            Le compte à rebours de 05:00 à 00:00 s&apos;arrête dès que le premier QR code est généré.
             Sans QR à 00:00, l&apos;enseignant est déclaré absent et le département ainsi que les étudiants sont notifiés.
           </p>
         </div>

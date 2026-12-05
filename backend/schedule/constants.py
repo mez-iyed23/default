@@ -146,11 +146,10 @@ OPEN_ABSENCE_STATUSES = (AbsenceStatus.DECLARED, AbsenceStatus.PRESUMED, Absence
 PRESUMED_ABSENCE_DELAY_MINUTES = 15
 
 #: M2 / M3 : compteur de generation du QR code. Si aucun QR n'est genere
-#: (feuille ouverte + QR demarre) dans les 20 minutes qui suivent le debut
+#: (feuille ouverte + QR demarre) dans les 5 minutes qui suivent le debut
 #: de la seance, l'enseignant est declare absent et le departement comme les
-#: etudiants sont notifies. Marge volontairement plus large que RG-14 (15 min)
-#: pour laisser le temps d'ouvrir l'appel avant de conclure a l'absence.
-QR_NO_SHOW_DELAY_MINUTES = 20
+#: etudiants sont notifies.
+QR_NO_SHOW_DELAY_MINUTES = 5
 
 
 class TeacherGrade(models.TextChoices):
